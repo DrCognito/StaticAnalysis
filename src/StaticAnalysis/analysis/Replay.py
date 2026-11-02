@@ -2,7 +2,7 @@ from datetime import timedelta
 from typing import List
 
 from herotools.HeroTools import heroShortName
-from pandas import DataFrame, Series, concat
+from pandas import DataFrame, Series, concat, Grouper
 from sqlalchemy import and_
 
 from StaticAnalysis.lib.team_info import TeamInfo
@@ -10,7 +10,10 @@ from StaticAnalysis.replays.Replay import Replay, Team
 from StaticAnalysis.replays.Rune import RuneID
 from StaticAnalysis.replays.Smoke import Smoke
 from StaticAnalysis.replays.TeamSelections import PickBans
+from StaticAnalysis.replays.replay_container import ReplayContainer
 from sqlalchemy.orm import Query, Session
+from itertools import chain
+from collections import defaultdict
 
 
 def win_rate_table(r_query, team):
@@ -104,6 +107,27 @@ def get_side_replays(r_query: Query, session: Session, team: TeamInfo):
 
     return dire, radiant
 
+def hero_win_rate2(team_res: ReplayContainer, limit: int | None=None) -> DataFrame:
+    selections = []
+    p: PickBans
+    for r in team_res.replays[:limit]:
+        # Team info in replay
+        side = r.get_side(team_res.team)
+        win = True if side == r.winner else False
+        # Get the hero picks from TeamSelections dict
+        selections += [
+            {"hero": p.hero, "Win": int(win), "Loss": int(not win)}
+            for p in r.get_team_dict()[side].draft
+            if p.is_pick
+        ]
+    
+    output = DataFrame(selections)
+    output = output.groupby("hero").sum()
+    output['Total'] = output['Win'] + output['Loss']
+    output['Rate'] = output['Win']/output['Total']
+    
+    return output
+
 
 def hero_win_rate(r_query, team, limit=None):
     output = DataFrame(columns=['Win', 'Loss'])
@@ -184,6 +208,40 @@ def get_ptbase_tslice_side(session, r_query, Type,
 
     return out
 
+
+def get_rune_control2(team_res: ReplayContainer, limit=None) -> dict[RuneID | str, DataFrame]:
+    runes = defaultdict(list)
+    
+    for is_team, rune in team_res.runes(limit):
+        if RuneID.is_power(rune.runeType):
+            runes["power"].append(
+                {"time": timedelta(seconds=rune.game_time), "is_team":is_team,
+                "count": 1}
+            )
+        else:
+            runes[rune.runeType].append(
+                {"time": timedelta(seconds=rune.game_time), "is_team":is_team,
+                "count": 1}
+            )
+    output = {k:DataFrame(v) for k,v in runes.items()}
+    
+    def _proc_df(df: DataFrame, freq: str, slice: tuple[int, int]) -> DataFrame:
+        if df.empty:
+            return df
+        df = df.groupby(["is_team", Grouper(key="time", freq=freq)]).sum()
+        df = df.unstack("is_team")[slice[0]:slice[1]]
+        df.columns = ["Opposition", team_res.team.name]
+        
+        return df
+    output["power"] = _proc_df(output["power"], "2min", (3,13))
+    output[RuneID.Bounty] = _proc_df(output[RuneID.Bounty], "5min", (0,10))
+    output[RuneID.WaterRune] = _proc_df(output[RuneID.WaterRune], "2min", (1,3))
+    output[RuneID.Wisdom] = _proc_df(output[RuneID.Wisdom], "7min", (1,9))
+
+    # Group it up for shipping!
+    # output = output.groupby(["is_team", "rune", "time"], sort=False).sum()
+    
+    return output
 
 def get_rune_control(r_query, team: TeamInfo, limit=None):
     '''Gets runes collected over time for team and opposition.'''
@@ -269,6 +327,46 @@ def get_rune_control(r_query, team: TeamInfo, limit=None):
     return output
 
 
+def pair_rate2(team_res: ReplayContainer, limit: int | None = None) -> dict[str, DataFrame]:
+    
+    team_selections = DataFrame([
+        {"hero": s.hero, "order": s.order, "replay_id": s.replayID}
+        for s in team_res.team_selections(limit) if s.is_pick
+    ])
+    
+    def _get_pair(group_in: tuple[int, DataFrame]) -> list[dict]:
+        df = group_in[1]
+        df["pair"] = (df["order"].shift(-1) - df["order"]) == 1.0
+        df = df.reset_index()
+        
+        out = []
+        for ip in df[df["pair"]].index:
+            # Should be loc of ip and ip+1
+            out.append({
+                "pair": (df.loc[ip].hero, df.loc[ip + 1].hero),
+                "pos": ip
+            })
+        
+        return out
+    
+    pair_df = DataFrame(chain.from_iterable(
+    map(_get_pair, team_selections.groupby(["replay_id",])))
+    )
+    # Convert the pick location into a pair order for the dataset
+    pair_map = {
+        0: "First pair",
+        1: "Second pair",
+        2: "Third pair",
+        3: "Fourth pair",
+        #4: "Fifth pair",
+    }
+    pair_df["pos"] = (pair_df["pos"] - pair_df["pos"].min()).map(pair_map)
+    pair_df["count"] = 1
+    pair_df = pair_df.groupby(["pos", "pair"]).sum()
+    
+    return pair_df
+
+
 def pair_rate(session, r_query, team, limit=None):
     output = {}
 
@@ -336,7 +434,7 @@ def pair_rate(session, r_query, team, limit=None):
     return output
 
 
-def draft_summary(session, r_query, team, limit=None) -> (DataFrame, DataFrame):
+def draft_summary(team_res: ReplayContainer, limit=None) -> (DataFrame, DataFrame):
     '''Returns a count of picks and bans at each draft stage for team.
        Return type is Pandas DataFrame.
     '''
@@ -344,35 +442,19 @@ def draft_summary(session, r_query, team, limit=None) -> (DataFrame, DataFrame):
     list_picks = []
     list_bans = []
 
-    r_query = r_query.order_by(Replay.replayID.desc())
-    if limit is not None:
-        r_query = r_query.limit(limit)
 
-    team_res = (t for r in r_query for t in r.teams)
-    # replay = (t.draft for r in replays for t in r.teams if t.team == side)
-    # for replay in replays:
-    #     for t in replay.team:
+    for selection in team_res.team_selections(limit):
 
-    for t in team_res:
-        if (t.teamID != team.team_id and
-            t.stackID != team.stack_id and
-            t.stackID != team.extra_stackid):
-            continue
-        # for draft in t.draft:
         picks = {}
         bans = {}
-        # pick_count = 0
-        # ban_count = 0
-
-        for selection in t.draft:
-            if selection.is_pick:
-                # column = "Pick" + str(pick_count)
-                picks[selection.order] = selection.hero
-                # pick_count += 1
-            else:
-                # column = "Ban" + str(ban_count)
-                bans[selection.order] = selection.hero
-                # ban_count += 1
+        if selection.is_pick:
+            # column = "Pick" + str(pick_count)
+            picks[selection.order] = selection.hero
+            # pick_count += 1
+        else:
+            # column = "Ban" + str(ban_count)
+            bans[selection.order] = selection.hero
+            # ban_count += 1
 
         list_picks.append(picks)
         list_bans.append(bans)
