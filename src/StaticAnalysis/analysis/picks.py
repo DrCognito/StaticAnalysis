@@ -6,6 +6,7 @@ from pathlib import Path
 from pandas import DataFrame
 from sqlalchemy.orm import Query
 from StaticAnalysis.lib.team_info import TeamInfo
+from StaticAnalysis.replays.replay_container import ReplayContainer
 from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
@@ -93,14 +94,11 @@ def plot_winpick_rate(table: DataFrame, axes,
     axes[1].set_yticklabels([])
 
 
-def do_loss_opp_picks(r_query: Query, main_team: TeamInfo, as_loss=False) -> Figure:
-    """
-    Build a plot for heroes the team loses most against.
-    """
+def build_loss_opp_df(team_res: ReplayContainer) -> DataFrame:
     df = DataFrame( [
-        {'hero':p.hero, 'is_win':int(r.winner != r.get_side(main_team))}
-        for r in r_query
-        for t in r.teams if t.team != r.get_side(main_team)
+        {'hero':p.hero, 'is_win':int(r.winner != r.get_side(team_res.team))}
+        for r in team_res.replays
+        for t in r.teams if t.team != r.get_side(team_res.team)
         for p in t.draft if p.is_pick
     ])
     if df.empty:
@@ -116,22 +114,31 @@ def do_loss_opp_picks(r_query: Query, main_team: TeamInfo, as_loss=False) -> Fig
     binom_row = lambda x: binomtest(x['is_win'], x['count'], 0.5, 'less').pvalue
     df['pwinnier'] = df.apply(binom_row, axis=1)
     
+    return df
+
+
+def do_loss_opp_picks(loss_opp_df: DataFrame, as_loss=False) -> Figure:
+    """
+    Build a plot for heroes the team loses most against.
+    """
+
+    
     fig = plt.figure(constrained_layout=True)
     ax1 = fig.subplots(ncols=2)
-    y_size = len(df) / 2.6
+    y_size = len(loss_opp_df) / 2.6
     fig.set_size_inches(10, y_size)
 
     min_picks = 0
     nHeroes = None
     if as_loss:
         plot_winpick_rate(
-            df, ax1,
+            loss_opp_df, ax1,
             pick_col="count", index_col="hero",
             winrate_col="lossrate", prob_sort="plossier",
             min_picks=min_picks, nHeroes=nHeroes, is_loss=True)
     else:
         plot_winpick_rate(
-            df, ax1,
+            loss_opp_df, ax1,
             pick_col="count", index_col="hero",
             winrate_col="winrate", prob_sort="pwinnier",
             min_picks=min_picks, nHeroes=nHeroes, is_loss=False)
