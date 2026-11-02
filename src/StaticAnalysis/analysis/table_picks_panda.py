@@ -13,6 +13,7 @@ from pandas import DataFrame
 from StaticAnalysis import LOG
 from StaticAnalysis.lib.team_info import TeamInfo
 from StaticAnalysis.replays.TeamSelections import TeamSelections, PickBans
+from StaticAnalysis.replays.replay_container import ReplayContainer
 from StaticAnalysis import session, team_session
 from PIL.ImageFont import FreeTypeFont
 from sqlalchemy import and_
@@ -525,9 +526,9 @@ def pick_summary_line(n_first: int, n_second: int, table_setup: TableProperties)
     return text_image
 
 
-def create_tables(r_query: Query,
-                  team: TeamInfo,
-                  sess: Session = session, team_sess: Session = team_session) -> Image:
+def selection_df(
+    r_query: Query, team: TeamInfo,
+    sess: Session = session, team_sess: Session = team_session) -> tuple[DataFrame, DataFrame]:
     # Get queries
     first_query = build_table_query(r_query, sess, team, firstPick=True)
     second_query = build_table_query(r_query, sess, team, firstPick=False)
@@ -539,10 +540,42 @@ def create_tables(r_query: Query,
     # Normalise the pick inputs incase of some funny business
     verify_fix_order(first_df, CURRENT_PATCH.first_pick)
     verify_fix_order(second_df, CURRENT_PATCH.second_pick)
-
+    
     # Final processing
-    final_df = process_df(first_df, second_df, team_sess, team)
+    final_df = process_df(first_df, second_df, team_sess, team_res.team)
     image_df = image_table(final_df, table_desc, table_setup)
+    
+    return final_df, image_df
+
+
+def selection_df2(team_res: ReplayContainer, team_sess: Session = team_session) -> tuple[DataFrame, DataFrame]:
+    first = []
+    second = []
+    
+    pb: PickBans
+    for is_first, pb in team_res.order_team_selections():
+        if not pb.is_pick:
+            continue
+        sel_set = first if is_first else second
+        sel_set.append({
+            "order": pb.order, "hero": pb.hero, "playerID": pb.playerID
+        })
+    
+    first_df = DataFrame(first)
+    second_df = DataFrame(second)
+    # Normalise the pick inputs incase of some funny business
+    verify_fix_order(first_df, CURRENT_PATCH.first_pick)
+    verify_fix_order(second_df, CURRENT_PATCH.second_pick)
+    
+    # Final processing
+    final_df = process_df(first_df, second_df, team_sess, team_res.team)
+    image_df = image_table(final_df, table_desc, table_setup)
+    
+    return final_df, image_df
+
+
+
+def create_tables(final_df: DataFrame, image_df: DataFrame) -> Image:
 
     images = []
     # Image of the picks

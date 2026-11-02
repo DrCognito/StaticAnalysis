@@ -13,11 +13,12 @@ from matplotlib.figure import Figure
 from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 from matplotlib.ticker import MaxNLocator
 from mpl_toolkits.axes_grid1 import make_axes_locatable
-from pandas import DataFrame, Series, cut, read_sql
+from pandas import DataFrame, Series, cut, read_sql, Grouper
 from PIL import Image
 
 import StaticAnalysis
 from StaticAnalysis.analysis.Player import pick_context
+from StaticAnalysis.analysis.rune import RuneID
 from StaticAnalysis.lib.Common import EXTENT, ChainedAssignment, colours
 from StaticAnalysis.lib.team_info import TeamInfo
 import matplotlib.patches as mpatches
@@ -825,37 +826,33 @@ def plot_object_position_scatter(query_data: DataFrame, size=700,
     return plot
 
 
-def plot_runes(rune_data: DataFrame, team: TeamInfo, fig: Figure):
+def plot_runes(rune_data: dict[RuneID | str, DataFrame], team: TeamInfo, fig: Figure):
     fig.set_size_inches(10, 20)
     axes = fig.subplots(4)
 
-    bounty = rune_data[['Team Bounty', 'Opposition Bounty']]
-    power = rune_data[['Team Power', 'Opposition Power']]
-    water = rune_data[['Team Water', 'Opposition Water']]
-    wisdom = rune_data[['Team Wisdom', 'Opposition Wisdom']]
+    def _process_runes(ident : RuneID | str, ddict: dict[RuneID | str, DataFrame], axis):
+        data = ddict.get(ident)
+        if data is not None:
+            # This normalises accross each row
+            data = data.div(data.sum(axis=1), axis=0)
+            # Label the columns
+            data.columns = ["Opposition", team.name]
 
-    def _process_runes(data: DataFrame, axis, labels):
-        data[labels[0]] = data.iloc[:, 0]/(data.iloc[:, 0] + data.iloc[:, 1])
-        data[labels[1]] = data.iloc[:, 1]/(data.iloc[:, 0] + data.iloc[:, 1])
+            data.plot.bar(stacked=True, ax=axis)
+            xmin, xmax = axis.get_xlim()
+            axis.plot((xmin, xmax), (0.5, 0.5), linewidth=3, color='r')
 
-        data[[*labels]].plot.bar(stacked=True, ax=axis)
-        xmin, xmax = axis.get_xlim()
-        axis.plot((xmin, xmax), (0.5, 0.5), linewidth=3, color='r')
 
-    power = power.resample('2min').sum()[3:13]
-    _process_runes(power, axes[0], [team.name, "Opposition"])
+    _process_runes("power", rune_data, axes[0])
     axes[0].set_ylabel("Power", fontsize=14)
 
-    bounty = bounty.resample('5min').sum()[:10]
-    _process_runes(bounty, axes[1], [team.name, "Opposition"])
+    _process_runes(RuneID.Bounty, rune_data, axes[1])
     axes[1].set_ylabel("Bounty", fontsize=14)
 
-    water = water.resample('2min').sum()[1:3]
-    _process_runes(water, axes[2], [team.name, "Opposition"])
+    _process_runes(RuneID.WaterRune, rune_data, axes[2])
     axes[2].set_ylabel("Water", fontsize=14)
 
-    wisdom = wisdom.resample('7min').sum()[1:9]
-    _process_runes(wisdom, axes[3], [team.name, "Opposition"])
+    _process_runes(RuneID.Wisdom, rune_data, axes[3])
     axes[3].set_ylabel("Wisdom", fontsize=14)
 
     def _add_t_labels(ax_in, mins_per_tick: int, off_set=0):
