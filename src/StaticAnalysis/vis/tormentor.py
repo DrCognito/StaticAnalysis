@@ -441,3 +441,94 @@ def plot_tormentor_kill_players(
     
 
     return axis
+
+
+def do_tormentor_routes(
+    team: TeamInfo, r_query, metadata: dict,
+    update_dire: bool, update_radiant: bool,
+    cache=True):
+    d_replays, r_replays = get_side_replays(r_query, session, team)
+    d_replays = d_replays.order_by(Replay.replayID.desc())
+    r_replays = r_replays.order_by(Replay.replayID.desc())
+
+    plot_base = Path(PLOT_BASE_PATH)
+    team_path: Path = plot_base / team.name / metadata['name']
+    team_path.mkdir(parents=True, exist_ok=True)
+    (team_path / 'dire').mkdir(parents=True, exist_ok=True)
+    (team_path / 'radiant').mkdir(parents=True, exist_ok=True)
+
+    fig = plt.figure(figsize=(7, 7))
+    cache_dire = Path(StaticAnalysis.CONFIG['cache']["CACHE"])
+
+    def _process_side(replays, side: Team):
+        s_string = "dire" if side == Team.DIRE else "radiant"
+        saved_paths = []
+        r: Replay
+        for r in replays:
+            if not is_full_replay(session, r):
+                continue
+            r_file = f"{r.replayID}_tormentor1_{s_string}.png"
+            cache_path = cache_dire / r_file
+            destination = team_path / s_string / f"tormentor1_{r.replayID}.png"
+
+            if cache and destination.exists():
+                saved_paths.append(str(destination.relative_to(plot_base)))
+                continue
+            elif cache and cache_path.exists():
+                shutil.copyfile(cache_path, destination)
+                saved_paths.append(str(destination.relative_to(plot_base)))
+            else:
+                tormentor_spawns: List[TormentorSpawn] = list(r.tormentor_spawns)
+                tormentor_kills: List[TormentorKill] = list(r.tormentor_kills)
+                if not tormentor_kills:
+                    LOG.debug(f"No tormentor kills registered for {r.replayID}")
+                    continue
+                if not tormentor_spawns:
+                    LOG.debug(f"No tormentor spawns registered for {r.replayID}")
+                    continue
+                tspawn = tormentor_spawns[0].game_time
+                tkill = tormentor_kills[0].game_time
+                spawn_location = (
+                    tormentor_spawns[0].xCoordinate,
+                    tormentor_spawns[0].yCoordinate)
+                # Time range info
+                min_time = tspawn - 1*60
+                time_slice = tkill - min_time
+                # Do the plot!
+                plot_tormentor_kill_players(
+                    r, team, side, session, team_session,
+                    tkill, spawn_location, fig, time_slice=time_slice)
+                # Save it
+                fig.tight_layout()
+                fig.savefig(cache_path)
+                shutil.copyfile(cache_path, destination)
+                saved_paths.append(str(destination.relative_to(plot_base)))
+                fig.clf()
+        return saved_paths
+
+    if update_dire:
+        metadata[f'tormentor_routes_dire'] = _process_side(d_replays, Team.DIRE)
+    if update_radiant:
+        metadata[f'tormentor_routes_radiant'] = _process_side(r_replays, Team.RADIANT)
+
+    return metadata
+
+
+def do_tormentor_sentries(
+    team: TeamInfo, r_query, metadata: dict):
+
+    plot_base = Path(PLOT_BASE_PATH)
+    team_path: Path = plot_base / team.name / metadata['name']
+    team_path.mkdir(parents=True, exist_ok=True)
+    
+    fig = plt.figure(figsize=(10, 6), layout="constrained")
+    fig = plot_tormie_sentries_heatmap(team, r_query, fig, session)
+    # Save plot
+    output = team_path / 'tormentor_sentries.png'
+    fig.suptitle('Tormentor Sentry Ward Placement')
+    fig.savefig(output)
+    relpath = str(output.relative_to(Path(PLOT_BASE_PATH)))
+    metadata['plot_tormentor_sentries'] = relpath
+    fig.clf()
+
+    return metadata
