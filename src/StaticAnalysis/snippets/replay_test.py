@@ -1,14 +1,17 @@
 from StaticAnalysis.replays.replay_container import ReplayContainer
+from StaticAnalysis.replays.player_container import TeamPlayerContainer
 from StaticAnalysis.replays.Replay import Replay
+from StaticAnalysis.replays.Player import Player
 from StaticAnalysis.replays.Rune import RuneID
 from StaticAnalysis import session, team_session, pub_session
 from StaticAnalysis.lib.team_info import TeamInfo, TeamPlayer
 from StaticAnalysis.analysis.Replay import (
     pair_rate, pair_rate2, hero_win_rate2, hero_win_rate, get_rune_control, get_rune_control2)
+from StaticAnalysis.analysis.Player import player_heroes_independent, player_heroes2
 from StaticAnalysis.analysis.table_picks_panda import selection_df, selection_df2, process_df
 from sqlalchemy import or_
 from herotools.important_times import ImportantTimes, MAIN_TIME
-from pandas import DataFrame
+from pandas import DataFrame, pivot
 from itertools import chain
 
 
@@ -24,6 +27,7 @@ r_filter = Replay.endTimeUTC >= MAIN_TIME
 r_query = team.get_replays(session).filter(r_filter)
 
 test = ReplayContainer(r_query, "Main", team, MAIN_TIME)
+test_player = TeamPlayerContainer(team, session, MAIN_TIME)
 limit = None
 
 pr1 = pair_rate(session, r_query, team, limit)
@@ -36,6 +40,7 @@ rune1 = get_rune_control(r_query, team, limit)
 rune2 = get_rune_control2(test, limit)
 
 tab1 = selection_df(r_query, team, session)
-tab1 = process_df(tab1[0], tab1[1], team_session, team)
 tab2 = selection_df2(test)
-tab2 = process_df(tab2[0], tab2[1], team_session, team)
+
+heroes1 = player_heroes_independent(team, MAIN_TIME, None, session)
+heroes2 = player_heroes2(test_player)
