@@ -542,7 +542,7 @@ def selection_df(
     verify_fix_order(second_df, CURRENT_PATCH.second_pick)
     
     # Final processing
-    final_df = process_df(first_df, second_df, team_sess, team_res.team)
+    final_df = process_df(first_df, second_df, team_sess, team)
     image_df = image_table(final_df, table_desc, table_setup)
     
     return final_df, image_df
