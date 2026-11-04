@@ -13,6 +13,7 @@ from sqlalchemy import or_
 from herotools.important_times import ImportantTimes, MAIN_TIME
 from pandas import DataFrame, pivot
 from itertools import chain
+from StaticAnalysis.vis.summary import hero_flex_df
 
 
 def get_team(name):
@@ -43,4 +44,4 @@ tab1 = selection_df(r_query, team, session)
 tab2 = selection_df2(test)
 
 heroes1 = player_heroes_independent(team, MAIN_TIME, None, session)
-heroes2 = player_heroes2(test_player)
+heroes2 = hero_flex_df(test_player)

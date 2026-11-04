@@ -2,7 +2,7 @@ import StaticAnalysis
 from StaticAnalysis import LOG, session
 from StaticAnalysis.lib.Common import ChainedAssignment
 from StaticAnalysis.lib.team_info import TeamInfo
-from StaticAnalysis.analysis.Player import player_heroes, player_heroes_independent
+from StaticAnalysis.analysis.Player import player_heroes, player_heroes_independent, player_heroes2
 from StaticAnalysis.analysis.Replay import (
     draft_summary, pair_rate2, hero_win_rate2, get_rune_control2
     )
@@ -33,6 +33,7 @@ import matplotlib.image as mpimg
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from matplotlib import ticker
 from StaticAnalysis.replays.replay_container import ReplayContainer
+from StaticAnalysis.replays.player_container import TeamPlayerContainer
 
 
 PLOT_BASE_PATH = StaticAnalysis.CONFIG['output']['PLOT_OUTPUT']
@@ -55,25 +56,26 @@ def pick_context(team: TeamInfo, r_query: Query, limit, draft_summary_df):
     return fig
 
 
-def hero_flex(
-    team: TeamInfo, mintime: datetime, maxtime: datetime, session: Session) -> Figure:
-    def _is_flex(*args):
+def hero_flex_df(team_players: TeamPlayerContainer):
+    flex_picks = player_heroes2(team_players)
+    
+    def _count_flex(*args):
         pass_count = 0
         for p in args:
             if p >= 1:
                 pass_count += 1
         return pass_count
-    # flex_picks = player_heroes(
-    #     StaticAnalysis.session, team, r_filt=r_filter, limit=limit, nHeroes=200)
-    flex_picks = player_heroes_independent(
-        team, mintime, maxtime, session
-    )
-    flex_picks['Counts'] = flex_picks.apply(lambda x: _is_flex(*x), axis=1)
-    flex_picks = flex_picks.query('Counts > 1')
-    with ChainedAssignment():
-        flex_picks['std'] = flex_picks.iloc[:, 0:-1].std(axis=1)
-        flex_picks['Name'] = flex_picks.index.map(FullNameMap)
+    
+    flex_picks['Counts'] = flex_picks.apply(lambda x: _count_flex(*x), axis=1)
+    flex_picks = flex_picks[flex_picks['Counts'] > 1]
+    flex_picks['std'] = flex_picks.iloc[:, 0:-1].std(axis=1)
+    flex_picks['Name'] = flex_picks.index.map(FullNameMap)
     flex_picks = flex_picks.sort_values(['Name'], ascending=False)
+    
+    return flex_picks
+
+
+def hero_flex(flex_picks: DataFrame) -> Figure:
     fig = plt.figure(constrained_layout=True)
     fig, _ = plot_flex_picks(flex_picks.iloc[:, 0:-3], fig)
 
@@ -148,7 +150,7 @@ def log_future(future: concurrent.futures.Future):
     return
 
 def do_summary(
-    team: TeamInfo, r_query, metadata: dict, team_res: ReplayContainer,
+    team: TeamInfo, metadata: dict, team_res: ReplayContainer, team_players: TeamPlayerContainer,
     mintime: datetime, maxtime: datetime,
     limit=None, postfix=''):
     '''Plots draft summary, player picks, pick pairs and hero win rates
@@ -213,7 +215,8 @@ def do_summary(
             output = team_path / f'hero_flex.png'
             relpath = str(output.relative_to(Path(PLOT_BASE_PATH)))
             metadata[f'plot_hero_flex{postfix}'] = relpath
-            fig = hero_flex(team, mintime, maxtime, StaticAnalysis.session)
+            flex_picks = hero_flex_df(team_players)
+            fig = hero_flex(flex_picks)
             fremtiden = executor.submit(_save_plot, fig, output)
             fremtiden.add_done_callback(log_future)
             
