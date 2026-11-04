@@ -10,6 +10,7 @@ from StaticAnalysis.lib.team_info import TeamInfo, TeamPlayer
 from StaticAnalysis.replays.Player import Player, PlayerStatus
 from StaticAnalysis.replays.Replay import Replay, Team
 from StaticAnalysis.replays.TeamSelections import PickBans, TeamSelections
+from StaticAnalysis.replays.player_container import TeamPlayerContainer
 from StaticAnalysis import session
 from herotools.HeroTools import FullNameMap
 from herotools.important_times import MAIN_TIME, ImportantTimes
@@ -103,6 +104,33 @@ def player_heroes(session, team, nHeroes=10, summarise=False,
 
     return concat(player_series, axis=1, sort=True).fillna(0)
 
+
+def player_heroes2(team_players:TeamPlayerContainer, require_team: bool = False) -> DataFrame:
+    player_map = {
+        team_players.team.players[i].player_id: team_players.team.players[i].name
+        for i in range(5)
+    }
+    if require_team:
+        heroes = [
+            {"hero": p.item.hero, "name": player_map[p.item.steamID],
+            "count": 1}
+            for p in team_players.players if p.on_team
+        ]
+    else:
+        heroes = [
+            {"hero": p.item.hero, "name": player_map[p.item.steamID],
+            "count": 1}
+            for p in team_players.players
+        ]
+    
+    output = DataFrame(heroes)
+    output = output.pivot_table(
+        index="hero", columns="name", values="count",
+        aggfunc="sum", fill_value=0)
+    # Sort by player_map name order
+    output = output[player_map.values()]
+    
+    return output
 
 def player_heroes_independent(team: TeamInfo, min_time: datetime, max_time, session: Session) -> DataFrame:
     '''
