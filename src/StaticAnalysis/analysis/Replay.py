@@ -1,19 +1,19 @@
+from collections import defaultdict
 from datetime import timedelta
-from typing import List
+from itertools import chain
+# from typing import List
 
 from herotools.HeroTools import heroShortName
-from pandas import DataFrame, Series, concat, Grouper
+from pandas import DataFrame, Grouper, Series, concat
 from sqlalchemy import and_
+from sqlalchemy.orm import Query, Session
 
 from StaticAnalysis.lib.team_info import TeamInfo
 from StaticAnalysis.replays.Replay import Replay, Team
+from StaticAnalysis.replays.replay_container import ReplayContainer
 from StaticAnalysis.replays.Rune import RuneID
 from StaticAnalysis.replays.Smoke import Smoke
 from StaticAnalysis.replays.TeamSelections import PickBans
-from StaticAnalysis.replays.replay_container import ReplayContainer
-from sqlalchemy.orm import Query, Session
-from itertools import chain
-from collections import defaultdict
 
 
 def win_rate_table(r_query, team):
@@ -120,12 +120,12 @@ def hero_win_rate2(team_res: ReplayContainer, limit: int | None=None) -> DataFra
             for p in r.get_team_dict()[side].draft
             if p.is_pick
         ]
-    
+
     output = DataFrame(selections)
     output = output.groupby("hero").sum()
     output['Total'] = output['Win'] + output['Loss']
     output['Rate'] = output['Win']/output['Total']
-    
+
     return output
 
 
@@ -141,7 +141,7 @@ def hero_win_rate(r_query, team, limit=None):
             team_num = 0
         else:
             team_num = 1
-        
+
         is_win = r.winner == r.teams[team_num].team
 
         picks = [p.hero for p in r.teams[team_num].draft if p.is_pick]
@@ -211,7 +211,7 @@ def get_ptbase_tslice_side(session, r_query, Type,
 
 def get_rune_control2(team_res: ReplayContainer, limit=None) -> dict[RuneID | str, DataFrame]:
     runes = defaultdict(list)
-    
+
     for is_team, rune in team_res.runes(limit):
         if RuneID.is_power(rune.runeType):
             runes["power"].append(
@@ -224,14 +224,14 @@ def get_rune_control2(team_res: ReplayContainer, limit=None) -> dict[RuneID | st
                 "count": 1}
             )
     output = {k:DataFrame(v) for k,v in runes.items()}
-    
+
     def _proc_df(df: DataFrame, freq: str, slice: tuple[int, int]) -> DataFrame:
         if df.empty:
             return df
         df = df.groupby(["is_team", Grouper(key="time", freq=freq)]).sum()
         df = df.unstack("is_team")[slice[0]:slice[1]]
         df.columns = ["Opposition", team_res.team.name]
-        
+
         return df
     output["power"] = _proc_df(output["power"], "2min", (3,13))
     output[RuneID.Bounty] = _proc_df(output[RuneID.Bounty], "5min", (0,10))
@@ -240,7 +240,7 @@ def get_rune_control2(team_res: ReplayContainer, limit=None) -> dict[RuneID | st
 
     # Group it up for shipping!
     # output = output.groupby(["is_team", "rune", "time"], sort=False).sum()
-    
+
     return output
 
 def get_rune_control(r_query, team: TeamInfo, limit=None):
@@ -328,17 +328,17 @@ def get_rune_control(r_query, team: TeamInfo, limit=None):
 
 
 def pair_rate2(team_res: ReplayContainer, limit: int | None = None) -> dict[str, DataFrame]:
-    
+
     team_selections = DataFrame([
         {"hero": s.hero, "order": s.order, "replay_id": s.replayID}
         for s in team_res.team_selections(limit) if s.is_pick
     ])
-    
+
     def _get_pair(group_in: tuple[int, DataFrame]) -> list[dict]:
         df = group_in[1]
         df["pair"] = (df["order"].shift(-1) - df["order"]) == 1.0
         df = df.reset_index()
-        
+
         out = []
         for ip in df[df["pair"]].index:
             # Should be loc of ip and ip+1
@@ -346,9 +346,9 @@ def pair_rate2(team_res: ReplayContainer, limit: int | None = None) -> dict[str,
                 "pair": (df.loc[ip].hero, df.loc[ip + 1].hero),
                 "pos": ip
             })
-        
+
         return out
-    
+
     pair_df = DataFrame(chain.from_iterable(
     map(_get_pair, team_selections.groupby(["replay_id",])))
     )
@@ -363,7 +363,7 @@ def pair_rate2(team_res: ReplayContainer, limit: int | None = None) -> dict[str,
     pair_df["pos"] = (pair_df["pos"] - pair_df["pos"].min()).map(pair_map)
     pair_df["count"] = 1
     pair_df = pair_df.groupby(["pos", "pair"]).sum()
-    
+
     return pair_df
 
 
@@ -434,7 +434,52 @@ def pair_rate(session, r_query, team, limit=None):
     return output
 
 
-def draft_summary(team_res: ReplayContainer, limit=None) -> (DataFrame, DataFrame):
+def pick_context_df(
+    picks: DataFrame, team_res: ReplayContainer,
+    replay_limit: int | None=None, hero_limit: int = 5) -> dict[str,DataFrame] | None:
+    """
+    Returns
+    """
+    if picks.empty:
+        return None
+
+    # Get the relevant heroes to process the context of
+    top_picks: DataFrame = picks.sum(axis=1).sort_values(ascending=False).head(hero_limit)
+    top_picks = set(top_picks.index)
+
+    sel_context = defaultdict(list)
+
+    for r in team_res.replays[:replay_limit]:
+        # Per replay vars
+        _matched = set()
+        _sel_dicts = []
+
+        side = r.get_side(team_res.team)
+        selections = r.get_team_dict()
+        sel: PickBans
+        for sel in chain(selections[Team.DIRE].draft, selections[Team.RADIANT].draft):
+            _sel_dicts.append({
+                "hero": sel.hero, "is_pick": sel.is_pick,
+                "is_team": sel.team == side,
+                "count": 1
+            })
+            is_team_pick = sel.is_pick and sel.team == side
+            if sel.hero in top_picks and is_team_pick:
+                _matched.add(sel.hero)
+
+        for h in _matched:
+            sel_context[h] += _sel_dicts
+
+    output = {
+        k:DataFrame(v).groupby(["hero", "is_team", "is_pick"]).sum()
+        for k,v in sel_context.items()}
+    # output.
+
+    return output
+
+
+
+def draft_summary(team_res: ReplayContainer, limit=None) -> tuple[DataFrame, DataFrame]:
     '''Returns a count of picks and bans at each draft stage for team.
        Return type is Pandas DataFrame.
     '''
@@ -460,10 +505,10 @@ def draft_summary(team_res: ReplayContainer, limit=None) -> (DataFrame, DataFram
         list_bans.append(bans)
 
     output_pick = DataFrame.from_dict(list_picks)
-    output_pick = output_pick.apply(Series.value_counts)
+    output_pick = output_pick.apply(Series.value_counts).fillna(0)
 
     output_ban = DataFrame.from_dict(list_bans)
-    output_ban = output_ban.apply(Series.value_counts)
+    output_ban = output_ban.apply(Series.value_counts).fillna(0)
 
     return output_pick, output_ban
 
