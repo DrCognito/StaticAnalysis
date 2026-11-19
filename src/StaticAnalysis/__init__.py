@@ -1,17 +1,20 @@
+import inspect
+import logging
 import logging.handlers
-from sqlalchemy.orm import sessionmaker
-from propubs.model.pub_heroes import InitDB as InitPubDB
-from StaticAnalysis.lib.team_info import InitTeamDB
-from StaticAnalysis.replays.Replay import InitDB
-from pathlib import Path
 import tomllib
-from PIL import ImageFont
+from pathlib import Path
+from sys import stdout, exit
+
 from loguru import logger as LOG
-from sys import stdout
+from PIL import ImageFont
+from propubs.model.pub_heroes import InitDB as InitPubDB
+from sqlalchemy.orm import sessionmaker
 from tqdm import tqdm
 
-import logging
-import inspect
+from StaticAnalysis.lib.team_info import InitTeamDB
+from StaticAnalysis.replays.Replay import InitDB
+
+
 class InterceptHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         # Get corresponding Loguru level if it exists.
@@ -50,7 +53,7 @@ try:
 except FileNotFoundError:
     LOG.error("Failed to load toml config file.")
     LOG.error(f"Expected path is {config_path.resolve()}")
-    exit
+    exit()
 
 DB_PATH = CONFIG['database']['PARSED_DB_PATH']
 PLOT_BASE_PATH = CONFIG['output']['PLOT_OUTPUT']
@@ -74,7 +77,7 @@ class CacheDict(dict):
     def __missing__(self, key):
         if self.factory is None:
             raise KeyError(key)
-        
+
         value = self.factory(key)
         self[key] = value
         return value

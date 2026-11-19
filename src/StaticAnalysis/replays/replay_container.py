@@ -1,18 +1,27 @@
 '''
 Container for replays for a data section.
 '''
-from sqlalchemy.orm import Query, Session
-from StaticAnalysis.replays.Replay import Replay, Team
-from StaticAnalysis.replays.Rune import Rune
-from StaticAnalysis.replays.TeamSelections import TeamSelections, PickBans
-from StaticAnalysis.lib.team_info import TeamInfo
-from StaticAnalysis import LOG
+from collections.abc import Generator
 from datetime import datetime
-from typing import Generator
 from itertools import chain
 
-class ReplayContainer():
-    
+from sqlalchemy.orm import Query
+
+from StaticAnalysis import LOG
+from StaticAnalysis.lib.team_info import TeamInfo
+from StaticAnalysis.replays.Replay import Replay, Team
+from StaticAnalysis.replays.Rune import Rune
+from StaticAnalysis.replays.TeamSelections import PickBans, TeamSelections
+
+
+class SelectionContext:
+    def __init__(self, selection: TeamSelections, on_team: bool) -> None:
+        self.selection = selection
+        self.on_team = on_team
+
+
+class ReplayContainer:
+
     def __init__(
         self, r_query: Query[Replay], dataset: str, team: TeamInfo,
         min_time: datetime, max_time: datetime | None = None
@@ -32,8 +41,13 @@ class ReplayContainer():
                 self.radiant.append(r)
             else:
                 LOG.warning(f"{r.replayID} missing main team {team.name}/{team.team_id}")
-    
-    
+
+    def hero_selections(self, limit: int | None = None) -> Generator[SelectionContext]:
+        for r in self.replays[:limit]:
+            side = r.get_side(self.team)
+            for sel in chain(r.teams[0].draft, r.teams[1].draft):
+                yield SelectionContext(sel, side == sel.team)
+
     def team_selections(self, limit: int | None = None) -> Generator[PickBans]:
         for r in self.replays[:limit]:
             side = r.get_side(self.team)
@@ -45,7 +59,7 @@ class ReplayContainer():
                 LOG.warning(
                     f"{r.replayID} missing main team {self.team.name}/{self.team.team_id}"
                     )
-    
+
     def opp_selections(self, limit: int | None = None) -> Generator[PickBans]:
         for r in self.replays[:limit]:
             side = r.get_side(self.team)
@@ -57,7 +71,7 @@ class ReplayContainer():
                 LOG.warning(
                     f"{r.replayID} missing main team {self.team.name}/{self.team.team_id} so opposition undefined."
                     )
-    
+
     def order_team_selections(self, limit: int | None = None) -> Generator[tuple[bool, PickBans]]:
         for r in self.replays[:limit]:
             side = r.get_side(self.team)
@@ -73,7 +87,7 @@ class ReplayContainer():
                 LOG.warning(
                     f"{r.replayID} missing main team {self.team.name}/{self.team.team_id} so opposition undefined."
                     )
-    
+
     def runes(self, limit: int | None = None) -> Generator[tuple[bool, Rune]]:
         for rep in self.replays[:limit]:
             # Team info in replay
