@@ -1,40 +1,50 @@
+import concurrent.futures
+from datetime import datetime
+from pathlib import Path
+
+import matplotlib.image as mpimg
+import matplotlib.pyplot as plt
+from herotools.HeroTools import FullNameMap
+from matplotlib import ticker
+from matplotlib.figure import Figure
+from mpl_toolkits.axes_grid1 import make_axes_locatable
+from pandas import DataFrame, IntervalIndex, cut, read_sql
+from PIL.Image import Image
+from sqlalchemy import and_, or_
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Query, Session
+
 import StaticAnalysis
 from StaticAnalysis import LOG, session
-from StaticAnalysis.lib.Common import ChainedAssignment
-from StaticAnalysis.lib.team_info import TeamInfo
-from StaticAnalysis.analysis.Player import player_heroes, player_heroes_independent, player_heroes2
+from StaticAnalysis.analysis.picks import build_loss_opp_df, do_loss_opp_picks
+from StaticAnalysis.analysis.Player import (
+    player_heroes,
+    player_heroes2,
+    player_heroes_independent,
+)
 from StaticAnalysis.analysis.Replay import (
-    draft_summary, pair_rate2, hero_win_rate2, get_rune_control2
-    )
+    draft_summary,
+    get_rune_control2,
+    hero_win_rate2,
+    pair_rate2,
+)
 from StaticAnalysis.analysis.rune import RuneID
 from StaticAnalysis.analysis.table_picks_panda import create_tables, selection_df2
 from StaticAnalysis.analysis.visualisation import (
-    plot_draft_summary, plot_flex_picks, plot_pick_pairs, plot_pick_context, plot_hero_winrates, 
-    plot_runes, plot_hero_lossrates
-    )
-from StaticAnalysis.analysis.picks import do_loss_opp_picks, build_loss_opp_df
-
-from herotools.HeroTools import FullNameMap
-
-from pathlib import Path
-from matplotlib.figure import Figure
-from PIL.Image import Image
-import matplotlib.pyplot as plt
-from sqlalchemy.orm import Query, Session
-from pandas import DataFrame
-import concurrent.futures
-from datetime import datetime
-from StaticAnalysis.replays.Ward import Ward, WardType
-from sqlalchemy import and_, or_
-from sqlalchemy.exc import SQLAlchemyError
-from pandas import DataFrame, IntervalIndex, cut, read_sql
-from StaticAnalysis.replays.Replay import Team
-import matplotlib.image as mpimg
-from mpl_toolkits.axes_grid1 import make_axes_locatable
-from matplotlib import ticker
-from StaticAnalysis.replays.replay_container import ReplayContainer
+    plot_draft_summary,
+    plot_flex_picks,
+    plot_hero_lossrates,
+    plot_hero_winrates,
+    plot_pick_context,
+    plot_pick_pairs,
+    plot_runes,
+)
+from StaticAnalysis.lib.Common import ChainedAssignment
+from StaticAnalysis.lib.team_info import TeamInfo
 from StaticAnalysis.replays.player_container import TeamPlayerContainer
-
+from StaticAnalysis.replays.Replay import Team
+from StaticAnalysis.replays.replay_container import ReplayContainer
+from StaticAnalysis.replays.Ward import Ward, WardType
 
 PLOT_BASE_PATH = StaticAnalysis.CONFIG['output']['PLOT_OUTPUT']
 
@@ -58,20 +68,20 @@ def pick_context(team: TeamInfo, r_query: Query, limit, draft_summary_df):
 
 def hero_flex_df(team_players: TeamPlayerContainer):
     flex_picks = player_heroes2(team_players)
-    
+
     def _count_flex(*args):
         pass_count = 0
         for p in args:
             if p >= 1:
                 pass_count += 1
         return pass_count
-    
+
     flex_picks['Counts'] = flex_picks.apply(lambda x: _count_flex(*x), axis=1)
     flex_picks = flex_picks[flex_picks['Counts'] > 1]
     flex_picks['std'] = flex_picks.iloc[:, 0:-1].std(axis=1)
     flex_picks['Name'] = flex_picks.index.map(FullNameMap)
     flex_picks = flex_picks.sort_values(['Name'], ascending=False)
-    
+
     return flex_picks
 
 
@@ -105,7 +115,7 @@ def hero_win_rate_plot(team_res: ReplayContainer, limit=None):
     iconographer = partial(
         convertName, input_format = HeroIDType.NPC_NAME, output_format = HeroIDType.ICON_FILENAME)
     df['icon'] = df['hero'].apply(iconographer)
-    
+
     win = plt.figure(constrained_layout=True)
     axe = win.subplots(ncols=2)
     y_size = len(df) / 3.0
@@ -118,7 +128,7 @@ def hero_win_rate_plot(team_res: ReplayContainer, limit=None):
         index_col="full_name", winrate_col="Rate", nHeroes=None,
         min_picks=0
     )
-    
+
     # win = plt.figure(constrained_layout=True)
     # win, _ = plot_hero_winrates(hero_win_rate_df, win)
     loss = plt.figure(constrained_layout=True)
@@ -167,7 +177,7 @@ def do_summary(
         fig = draft_summary_plot(draft_summary_df)
         fremtiden = executor.submit(_save_plot, fig, output)
         fremtiden.add_done_callback(log_future)
-        
+
         if not draft_summary_df[0].empty:
             output = team_path / f'pick_context{postfix}.png'
             relpath = str(output.relative_to(Path(PLOT_BASE_PATH)))
@@ -219,14 +229,14 @@ def do_summary(
             fig = hero_flex(flex_picks)
             fremtiden = executor.submit(_save_plot, fig, output)
             fremtiden.add_done_callback(log_future)
-            
+
             output = team_path / "pick_tables.png"
             relpath = str(output.relative_to(Path(PLOT_BASE_PATH)))
             metadata['plot_picktables'] = relpath
             selection_df = selection_df2(team_res)
             table = create_tables(selection_df[0], selection_df[1])
             table.save(output)
-            
+
             loss_opp_df = build_loss_opp_df(team_res)
             fig = do_loss_opp_picks(
                 loss_opp_df
@@ -266,7 +276,8 @@ def do_datasummary(r_filter=None, session: Session = StaticAnalysis.session):
         try:
             ward_frame = read_sql(team_wards.statement, session.bind)
         except SQLAlchemyError as e:
-            LOG.opt(exception=True).error("Failed to retrieve replays for filter {}".format(w_filter))
+            LOG.opt(exception=True).error(
+                f"Failed to retrieve replays for filter {w_filter}")
             quit()
 
         ward_frame['tbin'] = IntervalIndex(cut(ward_frame['game_time'],
@@ -308,7 +319,7 @@ def do_datasummary(r_filter=None, session: Session = StaticAnalysis.session):
         plot = ax_in.hexbin(x=query_data['x'],
                             y=query_data['y'],
                             C=query_data[weights],
-                            gridsize=ward_bins, 
+                            gridsize=ward_bins,
                             #mincnt=1,
                             #extent=[0, 1, 0, 1],
                             cmap='cool',
