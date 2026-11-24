@@ -438,16 +438,17 @@ def pick_context_df(
     picks: DataFrame, team_res: ReplayContainer,
     replay_limit: int | None=None, hero_limit: int = 5) -> dict[str,DataFrame] | None:
     """
-    Returns
+    Returns the context (copicked/banned, opposition picked/banned) for the top (hero_limit)
+    picks in picks.
     """
     if picks.empty:
         return None
 
     # Get the relevant heroes to process the context of
-    top_picks: DataFrame = picks.sum(axis=1).sort_values(ascending=False).head(hero_limit)
+    top_picks = picks.sum(axis=1).sort_values(ascending=False).head(hero_limit)
     top_picks = set(top_picks.index)
 
-    sel_context = defaultdict(list)
+    sel_context: dict[str, list] = defaultdict(list)
 
     for r in team_res.replays[:replay_limit]:
         # Per replay vars
