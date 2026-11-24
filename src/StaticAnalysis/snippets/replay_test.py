@@ -28,6 +28,7 @@ from StaticAnalysis.replays.Replay import Replay
 from StaticAnalysis.replays.replay_container import ReplayContainer
 from StaticAnalysis.replays.Rune import RuneID
 from StaticAnalysis.vis.summary import hero_flex_df
+from StaticAnalysis.analysis.Replay import counter_picks, counter_picks2, short_alphabetical_names
 
 
 def get_team(name):
@@ -61,3 +62,6 @@ tab2 = selection_df2(test)
 
 heroes1 = player_heroes_independent(team, MAIN_TIME, None, session)
 heroes2 = hero_flex_df(test_player)
+
+counters1 = counter_picks(r_query, team)
+counters2 = counter_picks2(test)

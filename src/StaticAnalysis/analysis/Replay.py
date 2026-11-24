@@ -517,7 +517,7 @@ def draft_summary(team_res: ReplayContainer, limit=None) -> tuple[DataFrame, Dat
 short_alphabetical_names = sorted(heroShortName.values())
 
 
-def counter_picks(session, r_query, team) -> DataFrame:
+def counter_picks(r_query, team) -> DataFrame:
     """Produces a table of counter picks. Information on how a team picks heroes
     following selection of others by the opposition.
 
@@ -568,5 +568,41 @@ def counter_picks(session, r_query, team) -> DataFrame:
 
     _process(Team.DIRE)
     _process(Team.RADIANT)
+
+    return counters
+
+def counter_picks2(team_res: ReplayContainer) -> DataFrame:
+    """Produces a table of counter picks. Information on how a team picks heroes
+    following selection of others by the opposition.
+
+    Arguments:
+        session {} -- Replay DB session.
+        r_query {} -- DB query for the replays used.
+        team {TeamInfo} -- Team that data is gathered for.
+
+    Returns:
+        DataFrame -- [opp_picks vs team picks] includes 0s.
+    """
+    dire = ((Team.DIRE, r) for r in  team_res.dire)
+    radiant = ((Team.RADIANT, r) for r in  team_res.radiant)
+    _counters = []
+    for t, r in chain(dire, radiant):
+        selections = [
+            (s.order, s.team == t, s.hero)
+            for s in r.teams[0].draft + r.teams[1].draft
+            if s.is_pick
+        ]
+        # Sort by s.order
+        selections.sort()
+
+        picks = [s for s in selections if s[1]]
+        opicks = [s for s in selections if not s[1]]
+        for p in picks:
+            _counters += [
+                {'pick':p[2], 'counter':c[2], 'count': 1}
+                for c in opicks if c[0] < p[0]
+            ]
+
+    counters = DataFrame(_counters).groupby(["pick", "counter"]).sum()
 
     return counters
