@@ -15,9 +15,10 @@ from StaticAnalysis.replays.TeamSelections import PickBans, TeamSelections
 
 
 class SelectionContext:
-    def __init__(self, selection: TeamSelections, on_team: bool) -> None:
+    def __init__(self, selection: TeamSelections, on_team: bool, new_replay: bool) -> None:
         self.selection = selection
         self.on_team = on_team
+        self.new_replay = new_replay
 
 
 class ReplayContainer:
@@ -43,10 +44,14 @@ class ReplayContainer:
                 LOG.warning(f"{r.replayID} missing main team {team.name}/{team.team_id}")
 
     def hero_selections(self, limit: int | None = None) -> Generator[SelectionContext]:
+        new_replay = True
         for r in self.replays[:limit]:
             side = r.get_side(self.team)
             for sel in chain(r.teams[0].draft, r.teams[1].draft):
-                yield SelectionContext(sel, side == sel.team)
+                yield SelectionContext(sel, side == sel.team, new_replay)
+                new_replay = False
+            # Reset new_replay for the next one
+            new_replay = True
 
     def team_selections(self, limit: int | None = None) -> Generator[PickBans]:
         for r in self.replays[:limit]:
