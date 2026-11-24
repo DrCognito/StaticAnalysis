@@ -279,7 +279,7 @@ def plot_flex_picks(data: DataFrame, fig: Figure):
     position -= set_gap
     fig.set_size_inches(6, max(0.5*position, 6))
     axe = fig.subplots()
- 
+
     has_data = False
     for player in player_bars_x:
         if player_bars_x[player]:
@@ -474,16 +474,15 @@ def plot_pick_pairs(data: Dict[int, DataFrame], fig: Figure, num_heroes=10):
     return fig, final_icon
 
 
-def plot_pick_context(picks: DataFrame, team, r_query, fig: Figure, summarise=False, limit=None):
+def plot_pick_context(
+    picks_context: dict[str, DataFrame], fig: Figure, summarise=False,
+    context_limit:int = 5) -> Figure:
     '''Plots the context (in picks and bans) of a teams top picks.
-       Input is a DataFrame of picks, the TeamInfo and r_query
-       context.
+    Context should be the hero pick in the dictionary key.
+    context_limit controls how many results in each plot.
     '''
-    top_picks = picks.sum(axis=1).sort_values(ascending=False)
     fig.set_size_inches(8, 9)
     axes = fig.subplots(4, 5, sharey='row')
-
-    extra_artists = []
 
     def _do_plot(axis, colour, data):
         data.plot.bar(ax=axis, width=0.9,
@@ -501,36 +500,40 @@ def plot_pick_context(picks: DataFrame, team, r_query, fig: Figure, summarise=Fa
         table.sort_values(ascending=False, inplace=True)
         return table[:after + 1]
 
-    for i_pick, pick in enumerate(top_picks[:5].index):
-        nick = convertName(pick, HeroIDType.NPC_NAME,
-                           HeroIDType.NICK_NAME)
+    def _proc_df(df: DataFrame, is_team: bool, is_pick: bool, drop: str | None) -> DataFrame:
+        df = (df.xs(
+            key=(is_team, is_pick), level=["is_team","is_pick"])
+            .sort_values("count", ascending=False)
+        )
+        if drop is not None:
+            df = df.drop(drop)
+
+        df = _summarise(df, context_limit) if summarise else df[:context_limit]
+
+        return df
+
+    for i_pick, (pick, context) in enumerate(picks_context.values()):
+        # Convert the pick name for the title
+        nick = convertName(
+            pick, HeroIDType.NPC_NAME, HeroIDType.NICK_NAME)
         axes[0, i_pick].set_title(nick)
 
-        context = pick_context(pick, team, r_query, limit=limit)
-        pick = context['Pick'].sort_values(ascending=False)
-        pick = _summarise(pick, 5) if summarise else pick[:5]
+        picks = _proc_df(context, is_team=True, is_pick=True, drop=pick)
+        bans = _proc_df(context, is_team=True, is_pick=False, drop=None)
+        opicks = _proc_df(context, is_team=False, is_pick=True, drop=None)
+        obans = _proc_df(context, is_team=False, is_pick=False, drop=None)
 
-        ban = context['Ban'].sort_values(ascending=False)
-        ban = _summarise(ban, 5) if summarise else ban[:5]
-
-        opick = context['Opponent Pick'].sort_values(ascending=False)
-        opick = _summarise(opick, 5) if summarise else opick[:5]
-
-        oban = context['Opponent Ban'].sort_values(ascending=False)
-        oban = _summarise(oban, 5) if summarise else oban[:5]
-
-        _do_plot(axes[0, i_pick], colour_list[0], pick)
-        _do_plot(axes[1, i_pick], colour_list[1], ban)
-        _do_plot(axes[2, i_pick], colour_list[2], opick)
-        a4 = _do_plot(axes[3, i_pick], colour_list[3], oban)
-        extra_artists += a4
+        _do_plot(axes[0, i_pick], colour_list[0], picks)
+        _do_plot(axes[1, i_pick], colour_list[1], bans)
+        _do_plot(axes[2, i_pick], colour_list[2], opicks)
+        _do_plot(axes[3, i_pick], colour_list[3], obans)
 
     axes[0, 0].set_ylabel('Pick', fontsize=14)
     axes[1, 0].set_ylabel('Ban', fontsize=14)
     axes[2, 0].set_ylabel('Opponent Pick', fontsize=14)
     axes[3, 0].set_ylabel('Opponent Ban', fontsize=14)
 
-    return fig, axes, extra_artists
+    return fig
 
 
 def get_binning_percentile_xy(df: DataFrame, bins=64, percentile=(0.7, 0.999), extent=EXTENT):
@@ -663,7 +666,7 @@ def plot_winpick_rate(table: DataFrame, axes: List[Axes],
                         horizontalalignment='center',
                         verticalalignment='center')
             a.yaxis.set_major_locator(MaxNLocator(integer=True))
-            
+
             return axes
     # Table setup
     table = table.set_index(index_col)
@@ -693,7 +696,7 @@ def plot_winpick_rate(table: DataFrame, axes: List[Axes],
         # Icons
         icon = HeroIconPrefix / t[icon_col]
         make_image_annotation_flex(icon, axes[0], 0, y, icon_size)
-    
+
     axes[0].yaxis.set_tick_params(pad=15.0)
     axes[0].set_yticks(axes[0].get_yticks(), axes[0].get_yticklabels(), va='bottom')
     for a in axes[1:]:
@@ -701,7 +704,7 @@ def plot_winpick_rate(table: DataFrame, axes: List[Axes],
         a.get_yaxis().set_visible(False)
 
     axes[1].set_title(f"Win Rate")
-    
+
     return axes
 
 
@@ -783,7 +786,7 @@ def plot_hero_lossrates(data: DataFrame, fig: Figure, mingames=3, max_rate=0.5):
     axes[0].set_title('Win Rate (<50%)')
     axes[0].set_ylabel('All')
     axes[1].set_ylabel('Min {} games'.format(mingames))
-    
+
     axes[0].set_xlabel('')
     axes[1].set_xlabel('')
 
