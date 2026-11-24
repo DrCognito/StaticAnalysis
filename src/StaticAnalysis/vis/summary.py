@@ -27,6 +27,7 @@ from StaticAnalysis.analysis.Replay import (
     get_rune_control2,
     hero_win_rate2,
     pair_rate2,
+    pick_context_df,
 )
 from StaticAnalysis.analysis.rune import RuneID
 from StaticAnalysis.analysis.table_picks_panda import create_tables, selection_df2
@@ -182,9 +183,12 @@ def do_summary(
             output = team_path / f'pick_context{postfix}.png'
             relpath = str(output.relative_to(Path(PLOT_BASE_PATH)))
             metadata[f'plot_pick_context{postfix}'] = relpath
-            fig = pick_context(team, r_query, limit, draft_summary_df)
-            fremtiden = executor.submit(_save_plot, fig, output)
-            fremtiden.add_done_callback(log_future)
+            context_df = pick_context_df(draft_summary_df[0], team_res, limit)
+            if context_df is not None:
+                fig = plt.figure(constrained_layout=True)
+                fig = plot_pick_context(context_df, fig, summarise=False, context_limit=5)
+                fremtiden = executor.submit(_save_plot, fig, output)
+                fremtiden.add_done_callback(log_future)
 
 
         output = team_path / f'pick_pairs{postfix}.png'
