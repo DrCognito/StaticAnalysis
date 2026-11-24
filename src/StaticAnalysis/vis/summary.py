@@ -162,7 +162,6 @@ def log_future(future: concurrent.futures.Future):
 
 def do_summary(
     team: TeamInfo, metadata: dict, team_res: ReplayContainer, team_players: TeamPlayerContainer,
-    mintime: datetime, maxtime: datetime,
     limit=None, postfix=''):
     '''Plots draft summary, player picks, pick pairs and hero win rates
        for the replays in r_query.'''
