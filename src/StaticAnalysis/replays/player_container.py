@@ -19,7 +19,9 @@ class PlayerContext:
         self.player = player
         self.team = team
         # Properties
-        self.__on_team = None
+        self.__on_team: bool | None = None
+        self._win: bool | None = None
+        self._time: datetime | None = None
 
     @property
     def on_team(self):
@@ -36,6 +38,24 @@ class PlayerContext:
     @on_team.setter
     def on_team(self, on_team: bool):
         self.__on_team = on_team
+
+    @property
+    def win(self):
+        if self._win is None:
+            self._win = self.player.team == self.player.replay.winner
+
+        return self._win
+
+    @win.setter
+    def win(self, win: bool):
+        self._win = win
+
+    @property
+    def time(self) -> datetime:
+        if self._time is None:
+            self._time = self.player.replay.endTimeUTC
+
+        return self._time
 
     def __repr__(self) -> str:
         return f"Player {self.player.steamID} @ {self.player.replayID}, team {self.team.name}"
