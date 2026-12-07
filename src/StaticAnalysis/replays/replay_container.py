@@ -43,12 +43,20 @@ class ReplayContainer:
             else:
                 LOG.warning(f"{r.replayID} missing main team {team.name}/{team.team_id}")
 
-    def hero_selections(self, limit: int | None = None) -> Generator[SelectionContext]:
+    def hero_selections(self, limit: int | None = None, side: Team | None = None) -> Generator[SelectionContext]:
+        if side == Team.DIRE:
+            replays = self.dire
+        elif side == Team.RADIANT:
+            replays = self.radiant
+        else:
+            replays = self.replays
         new_replay = True
-        for r in self.replays[:limit]:
-            side = r.get_side(self.team)
+        for r in replays[:limit]:
+            # If we set the team side we dont need to determine it again.
+            r_side = r.get_side(self.team) if side is None else side
+
             for sel in chain(r.teams[0].draft, r.teams[1].draft):
-                yield SelectionContext(sel, side == sel.team, new_replay)
+                yield SelectionContext(sel, r_side == sel.team, new_replay)
                 new_replay = False
             # Reset new_replay for the next one
             new_replay = True
