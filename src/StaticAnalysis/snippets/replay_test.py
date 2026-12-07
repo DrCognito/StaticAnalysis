@@ -7,6 +7,8 @@ from sqlalchemy import or_
 from StaticAnalysis import pub_session, session, team_session
 from StaticAnalysis.analysis.Player import player_heroes2, player_heroes_independent
 from StaticAnalysis.analysis.Replay import (
+    counter_picks,
+    counter_picks2,
     draft_summary,
     get_rune_control,
     get_rune_control2,
@@ -15,6 +17,7 @@ from StaticAnalysis.analysis.Replay import (
     pair_rate,
     pair_rate2,
     pick_context_df,
+    short_alphabetical_names,
 )
 from StaticAnalysis.analysis.table_picks_panda import (
     process_df,
@@ -28,7 +31,6 @@ from StaticAnalysis.replays.Replay import Replay
 from StaticAnalysis.replays.replay_container import ReplayContainer
 from StaticAnalysis.replays.Rune import RuneID
 from StaticAnalysis.vis.summary import hero_flex_df
-from StaticAnalysis.analysis.Replay import counter_picks, counter_picks2, short_alphabetical_names
 
 
 def get_team(name):
