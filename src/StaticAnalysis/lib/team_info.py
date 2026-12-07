@@ -1,31 +1,41 @@
-from sqlalchemy import (BigInteger, Column, DateTime, ForeignKey, Integer,
-                        String, and_, create_engine, or_)
-from sqlalchemy.orm import reconstructor, relationship, declarative_base, Session
+from herotools.util import convert_to_64_bit
+from datetime import datetime
+from sqlalchemy import (
+    BigInteger,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    and_,
+    create_engine,
+    or_,
+)
+from sqlalchemy.orm import Session, declarative_base, reconstructor, relationship
 
 import StaticAnalysis
 from StaticAnalysis.replays.Replay import Replay
 from StaticAnalysis.replays.TeamSelections import TeamSelections
-from herotools.util import convert_to_64_bit
 
 Base_TI = declarative_base()
 
 
 class TeamInfo_DB(Base_TI):
     __tablename__ = "team_info"
-    team_id = Column(Integer, primary_key=True)
-    name = Column(String, unique=True)
-    last_change = Column(DateTime)
-    stack_id = Column(String)
+    team_id: int = Column(Integer, primary_key=True)
+    name: str = Column(String, unique=True)
+    last_change: datetime = Column(DateTime)
+    stack_id: str = Column(String)
 
     players = relationship("TeamPlayer")
 
 
 class TeamPlayer(Base_TI):
     __tablename__ = "team_players"
-    player_id = Column(BigInteger, primary_key=True)
-    team_id = Column(Integer, ForeignKey(TeamInfo_DB.team_id),
+    player_id: int = Column(BigInteger, primary_key=True)
+    team_id: int = Column(Integer, ForeignKey(TeamInfo_DB.team_id),
                      primary_key=True)
-    name = Column(String)
+    name: str = Column(String)
 
 
 def InitTeamDB(path=None):
@@ -91,7 +101,7 @@ class TeamInfo(TeamInfo_DB):
         t = team_session.query(TeamInfo).filter(TeamInfo.team_id == team_id).one_or_none()
         if t is None:
             raise ValueError(f"No such team id {team_id} exists in DB.")
-        
+
         return t.name
 
 
@@ -132,7 +142,7 @@ def get_player_teams(players: list['Player | int'], team_session: Session = None
         else:
             t = None
         teams.append(t)
-        
+
     return teams
 
 
@@ -145,5 +155,5 @@ def get_team(tid: int | str, team_session: Session = None):
         team: TeamInfo = team_session.query(TeamInfo).filter(TeamInfo.team_id == tid).one_or_none()
     else:
         raise ValueError("Invalid type")
-    
+
     return team

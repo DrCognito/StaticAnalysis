@@ -512,7 +512,7 @@ def add_line_text(
         main_name += " (winner)"
     else:
         opp_name += " (winner)"
-        
+
     font_size = 17
     first_pick_box_offset = 17
     font = FONT_CACHE['arialbd.ttf', font_size]
@@ -552,7 +552,7 @@ def add_line_text(
         y = (font_size + spacing) // 2 + spacing
         rad = min(x, y)//2
         text_canv.circle((x,y), radius=rad, fill='yellow', width=1, outline='black')
-    
+
     return draft_image
 
 
@@ -715,7 +715,7 @@ def draw_tournament_linebreak(text: str, width: int, height: int = 30, font_size
         fill='black',
         width=2
         )
-    
+
     return spacer
 
 def replay_draft_image(
@@ -732,13 +732,13 @@ def replay_draft_image(
         deco_replays: list[tuple[int,Replay]] = [
             (1 if str(r.replayID) in scrim_list else 0, r) for r in replays
         ]
+        deco_replays = sorted(deco_replays, key=lambda x: x[0])
     else:
         LOG.debug(f"scrim_list is empty for team {team.name}")
         deco_replays: list[tuple[int,Replay]] = [
             (0, r) for r in replays
         ]
-    if scrims_last:
-        deco_replays = sorted(deco_replays, key=lambda x: x[0])
+
     # fig for networths
     fig = plt.gcf()
 
