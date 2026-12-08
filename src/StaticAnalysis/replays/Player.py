@@ -1,24 +1,36 @@
-from sqlalchemy import (BigInteger, Boolean, Column, Float, ForeignKey, String,
-                        create_engine, Index)
+from loguru import logger as LOG
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Column,
+    Float,
+    ForeignKey,
+    Index,
+    String,
+    create_engine,
+    inspect,
+)
 from sqlalchemy.ext.declarative import declared_attr
 from sqlalchemy.ext.hybrid import hybrid_property
-from sqlalchemy.orm import relationship, column_property
+from sqlalchemy.orm import aliased, column_property, relationship
 from sqlalchemy.sql import select
 from sqlalchemy.types import Enum, Integer
+
 from StaticAnalysis.lib.Common import relative_coordinate
 from StaticAnalysis.replays import Base
+
 # from .Replay import Replay, Team
 from StaticAnalysis.replays.Common import Team
-from StaticAnalysis.replays.JSONProcess import (get_accumulating_lists,
-                                                get_pick_ban,
-                                                get_player_created,
-                                                get_player_status,
-                                                get_player_team,
-                                                get_net_worth,
-                                                get_player_team_pb)
-from sqlalchemy.orm import aliased
-from sqlalchemy import inspect
-from loguru import logger as LOG
+from StaticAnalysis.replays.JSONProcess import (
+    get_accumulating_lists,
+    get_net_worth,
+    get_pick_ban,
+    get_player_created,
+    get_player_status,
+    get_player_team,
+    get_player_team_pb,
+)
+
 # from StaticAnalysis.replays.Replay import Replay
 
 
@@ -30,14 +42,14 @@ class Player(Base):
     hero = Column(String)
     team = Column(Enum(Team))
     created_at = Column(Integer)
-    
+
     @hybrid_property
     def win(self):
         from .Replay import Replay
         winner = select(Replay.winner).\
             where(self.replayID == Replay.replayID).scalar_subquery()
         return self.team == winner
-    
+
     @hybrid_property
     def endGameTime(self):
         from .Replay import Replay
@@ -126,14 +138,14 @@ class Player(Base):
         # Time is inclusive
         return self.status.filter(PlayerStatus.game_time >= t1,
                                   PlayerStatus.game_time <= t2)
-    
-    
+
+
     def get_networth_at(self, game_time: int) -> int | None:
         nw = self.net_worth.filter(NetWorth.game_time == game_time).one_or_none()
         if nw is not None:
             nw = nw.networth
         return nw
-    
+
     def get_final_networth(self) -> int:
         nw = self.net_worth.order_by(NetWorth.game_time.desc()).first()
         if nw is not None:
@@ -307,7 +319,7 @@ def populate_from_JSON(json, replay_in, session):
             new_status.yCoordinate = y
             new_status.is_smoked = smoked
             new_status.is_alive = alive
-            
+
             if player.team == Team.RADIANT:
                 new_status.team_id = radiant_id
             elif player.team == Team.DIRE:
@@ -354,7 +366,7 @@ def populate_from_JSON(json, replay_in, session):
                 # new_class.player = player
 
                 assists.append(new_class)
-        
+
         if list_in["deaths"] is not None:
             for v in list_in["deaths"]:
                 new_class = Deaths()
