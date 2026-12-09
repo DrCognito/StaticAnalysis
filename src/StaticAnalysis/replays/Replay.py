@@ -1,75 +1,92 @@
 import json
+from collections import Counter
 from datetime import datetime
 
 from herotools.HeroTools import HeroIDType, convertName
-from sqlalchemy import (BigInteger, Column, DateTime, Integer, create_engine,
-                        or_, Index)
-from sqlalchemy.orm import relationship, Session, reconstructor
+from sqlalchemy import BigInteger, DateTime, Index, Integer, create_engine, or_
+from sqlalchemy.orm import Mapped, Session, mapped_column, reconstructor, relationship
 from sqlalchemy.types import Enum
 
 from StaticAnalysis.replays import (
-    Base, JSONProcess, Player, Rune, Scan,
-    Smoke, TeamSelections, Ward, Tormentor, Stacks,
-    TwinGate)
+    Base,
+    JSONProcess,
+    Player,
+    Rune,
+    Scan,
+    Smoke,
+    Stacks,
+    TeamSelections,
+    Tormentor,
+    TwinGate,
+    Ward,
+)
 from StaticAnalysis.replays.Common import Team
-from collections import Counter
 
 
 class Replay(Base):
     __tablename__ = "Replays"
 
-    replayID = Column(BigInteger, primary_key=True)
-    endTimeUTC = Column(DateTime)
-    gameStart = Column(Integer)
-    creepSpawn = Column(Integer)
-    gameEnd = Column(Integer)
-    winner = Column(Enum(Team))
-    league_ID = Column(Integer)
+    replayID: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    endTimeUTC: Mapped[datetime] = mapped_column(DateTime)
+    gameStart: Mapped[int] = mapped_column(Integer)
+    creepSpawn: Mapped[int] = mapped_column(Integer)
+    gameEnd: Mapped[int] = mapped_column(Integer)
+    winner: Mapped[Team] = mapped_column(Enum(Team))
+    league_ID: Mapped[int] = mapped_column(Integer)
 
     # Relationships
-    players = relationship(Player.Player, back_populates="replay",
-                           lazy="select",
-                           cascade="all, delete, delete-orphan",
-                           )
-    smoke_summary = relationship(Smoke.Smoke, back_populates="replay",
-                                 lazy="dynamic",
-                                 cascade="all, delete-orphan",
-                                 #single_parent=True, passive_deletes='all'
-                                 )
-    teams = relationship(TeamSelections.TeamSelections,
-                         back_populates="replay",
-                         lazy="select",
-                         cascade="all, delete-orphan",
-                         #order_by=TeamSelections.TeamSelections.team,
-                         #single_parent=True, passive_deletes='all'
-                         )
-    wards = relationship(Ward.Ward, back_populates="replay", lazy="dynamic",
-                         cascade="all, delete-orphan",
-                         # single_parent=True, passive_deletes=True
-                         )
-    scans = relationship(Scan.Scan, back_populates="replay", lazy="dynamic",
-                         cascade="all, delete-orphan",
-                         #single_parent=True, passive_deletes=True
-                         )
-    runes = relationship(Rune.Rune, back_populates="replay", lazy="dynamic",
-                         cascade="all, delete-orphan",
-                         #single_parent=True, passive_deletes=True
-                         )
-    tormentor_spawns = relationship(Tormentor.TormentorSpawn, back_populates="replay",
-                                 lazy="dynamic",
-                                 cascade="all, delete-orphan",
-                                 #single_parent=True, passive_deletes='all'
-                                 )
-    tormentor_kills = relationship(Tormentor.TormentorKill, back_populates="replay",
-                                 lazy="dynamic",
-                                 cascade="all, delete-orphan",
-                                 #single_parent=True, passive_deletes='all'
-                                 )
-    player_stacks = relationship(Stacks.PlayerStack, back_populates="replay",
-                                 lazy="dynamic",
-                                 cascade="all, delete-orphan",
-                                 #single_parent=True, passive_deletes='all'
-                                 )
+    players: Mapped[list[Player.Player]] = relationship(
+        Player.Player, back_populates="replay",
+        lazy="select",
+        cascade="all, delete, delete-orphan",
+        )
+    smoke_summary: Mapped[list[Smoke.Smoke]] = relationship(
+        Smoke.Smoke, back_populates="replay",
+        lazy="dynamic",
+        cascade="all, delete-orphan",
+        #single_parent=True, passive_deletes='all'
+        )
+    teams: Mapped[list[TeamSelections.TeamSelections]] = relationship(
+        TeamSelections.TeamSelections,
+        back_populates="replay",
+        lazy="select",
+        cascade="all, delete-orphan",
+        #order_by=TeamSelections.TeamSelections.team,
+        #single_parent=True, passive_deletes='all'
+        )
+    wards: Mapped[list[Ward.Ward]] = relationship(
+        Ward.Ward, back_populates="replay", lazy="dynamic",
+        cascade="all, delete-orphan",
+        # single_parent=True, passive_deletes=True
+        )
+    scans: Mapped[list[Scan.Scan]] = relationship(
+        Scan.Scan, back_populates="replay", lazy="dynamic",
+        cascade="all, delete-orphan",
+        #single_parent=True, passive_deletes=True
+        )
+    runes: Mapped[list[Rune.Rune]] = relationship(
+        Rune.Rune, back_populates="replay", lazy="dynamic",
+        cascade="all, delete-orphan",
+        #single_parent=True, passive_deletes=True
+        )
+    tormentor_spawns: Mapped[list[Tormentor.TormentorSpawn]] = relationship(
+        Tormentor.TormentorSpawn, back_populates="replay",
+        lazy="dynamic",
+        cascade="all, delete-orphan",
+        #single_parent=True, passive_deletes='all'
+        )
+    tormentor_kills: Mapped[list[Tormentor.TormentorKill]] = relationship(
+        Tormentor.TormentorKill, back_populates="replay",
+        lazy="dynamic",
+        cascade="all, delete-orphan",
+        #single_parent=True, passive_deletes='all'
+        )
+    player_stacks: Mapped[list[Stacks.PlayerStack]] = relationship(
+        Stacks.PlayerStack, back_populates="replay",
+        lazy="dynamic",
+        cascade="all, delete-orphan",
+        #single_parent=True, passive_deletes='all'
+        )
     twin_gates = relationship(
         TwinGate.TwinGate, back_populates="replay",
         lazy="dynamic",cascade="all, delete-orphan",
@@ -81,7 +98,7 @@ class Replay(Base):
         try:
             return next(p for p in self.players if p.hero == hero)
         except StopIteration:
-            print("Player with hero {} not found in replay {}.".format(hero, self.replayID))
+            print(f"Player with hero {hero} not found in replay {self.replayID}.")
             return None
 
     def get_players(self, team=None):
@@ -109,7 +126,7 @@ class Replay(Base):
             final_filter = or_(id_filter, stack_filter)
 
         return final_filter
-    
+
     @reconstructor
     def on_load(self):
         '''
@@ -204,12 +221,12 @@ class Replay(Base):
                 radiant_team: TeamSelections = t
 
         return {Team.DIRE: dire_team, Team.RADIANT: radiant_team}
-    
+
     def get_nice_side_name(self, team: Team, team_session: Session = None) -> str:
         '''
         Attempt to get a nice name for a team on side Team or a team matching a TeamInfo id.
         '''
-        from StaticAnalysis.lib.team_info import get_player_teams, TeamInfo
+        from StaticAnalysis.lib.team_info import TeamInfo, get_player_teams
         # Try the team ID first
         id_dict = self.get_team_dict()
         try:
@@ -311,11 +328,11 @@ def populate_from_JSON_file(path, session, skip_existing=True):
                                                                 working_replay,
                                                                 session)
 
-        
+
         working_replay.tormentor_spawns, working_replay.tormentor_kills = Tormentor.populate_from_JSON(
             jsonFile, working_replay, session
         )
-        
+
         working_replay.player_stacks = Stacks.populate_from_JSON(jsonFile, working_replay, session)
         working_replay.twin_gates = TwinGate.populate_from_JSON(jsonFile, working_replay, session)
     session.merge(working_replay)
@@ -328,5 +345,5 @@ def determine_side_byteam(team_id, replay):
         if t.teamID == team_id:
             return t.team
 
-    print("Failed to identify team {} in {}".format(team_id, replay.replayID))
+    print(f"Failed to identify team {team_id} in {replay.replayID}")
     return None
