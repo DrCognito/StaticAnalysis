@@ -1,29 +1,24 @@
 import copy
-from typing import Dict
 
 import matplotlib.image as mpimg
+import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
-from herotools.HeroTools import (HeroIconPrefix, HeroIDType, convertName,
-                                 heroShortName)
-from matplotlib import ticker
+from herotools.HeroTools import HeroIconPrefix, HeroIDType, convertName, heroShortName
 from matplotlib import colormaps as mpl_colormaps
+from matplotlib import ticker
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 from matplotlib.ticker import MaxNLocator
 from mpl_toolkits.axes_grid1 import make_axes_locatable
-from pandas import DataFrame, Series, cut, read_sql, Grouper
+from pandas import DataFrame, Series, cut, read_sql
 from PIL import Image
 
 import StaticAnalysis
-from StaticAnalysis.analysis.Player import pick_context
-from StaticAnalysis.analysis.rune import RuneID
 from StaticAnalysis.lib.Common import EXTENT, ChainedAssignment, colours
 from StaticAnalysis.lib.team_info import TeamInfo
-import matplotlib.patches as mpatches
-from typing import List
-
+from StaticAnalysis.replays.Rune import RuneID
 
 colour_list = ['cool', 'summer', 'winter', 'spring', 'copper']
 
@@ -401,7 +396,7 @@ def plot_draft_summary(picks: DataFrame, bans: DataFrame, fig: Figure):
     return fig, extra_artists
 
 
-def plot_pick_pairs(data: Dict[int, DataFrame], fig: Figure, num_heroes=10):
+def plot_pick_pairs(data: dict[int, DataFrame], fig: Figure, num_heroes=10):
     '''Plots pick pair combinations for the DataFrame data.
        Heroes are replaced by icons.
        num_heroes determines the number of paris to consider.
@@ -652,7 +647,7 @@ def plot_object_position(query_data: DataFrame, bins=64,
     return ax_in
 
 
-def plot_winpick_rate(table: DataFrame, axes: List[Axes],
+def plot_winpick_rate(table: DataFrame, axes: list[Axes],
                       pick_col: str = "picks", index_col: str = "heroName",
                       icon_col: str = "icon", winrate_col: str = "winrate",
                       nHeroes=10, min_picks=0):
@@ -682,7 +677,7 @@ def plot_winpick_rate(table: DataFrame, axes: List[Axes],
         # Icons
         icon = HeroIconPrefix / t[icon_col]
         make_image_annotation_flex(icon, axes[0], 0, y, icon_size)
-    axes[0].set_title(f"Picks")
+    axes[0].set_title("Picks")
 
     table = table.loc[table[pick_col] >= min_picks]
 
@@ -703,7 +698,7 @@ def plot_winpick_rate(table: DataFrame, axes: List[Axes],
         a.sharey(axes[0])
         a.get_yaxis().set_visible(False)
 
-    axes[1].set_title(f"Win Rate")
+    axes[1].set_title("Win Rate")
 
     return axes
 
@@ -744,7 +739,7 @@ def plot_hero_winrates(data: DataFrame, fig: Figure, mingames=3, min_rate=0.6):
 
     axes[0].set_title('Win Rate')
     axes[0].set_ylabel('All')
-    axes[1].set_ylabel('Min {} games'.format(mingames))
+    axes[1].set_ylabel(f'Min {mingames} games')
 
     return fig, axes
 
@@ -785,7 +780,7 @@ def plot_hero_lossrates(data: DataFrame, fig: Figure, mingames=3, max_rate=0.5):
 
     axes[0].set_title('Win Rate (<50%)')
     axes[0].set_ylabel('All')
-    axes[1].set_ylabel('Min {} games'.format(mingames))
+    axes[1].set_ylabel(f'Min {mingames} games')
 
     axes[0].set_xlabel('')
     axes[1].set_xlabel('')
@@ -864,7 +859,7 @@ def plot_runes(rune_data: dict[RuneID | str, DataFrame], team: TeamInfo, fig: Fi
         for x in range(time_slices):
             t1 = x*mins_per_tick + off_set
             t2 = (x+1)*mins_per_tick + off_set
-            labels.append("{} to {} min".format(t1, t2))
+            labels.append(f"{t1} to {t2} min")
         ax_in.set_xticklabels(labels)
         #ax_in.legend_.remove()
 
