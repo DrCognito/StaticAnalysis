@@ -1,20 +1,22 @@
+from collections.abc import Generator
 from datetime import datetime
-from itertools import chain
-from typing import Generator
+from itertools import chain, islice
 
 from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Query, Session
 
 from StaticAnalysis import LOG
 from StaticAnalysis.lib.team_info import TeamInfo
-from StaticAnalysis.replays.Player import Player
+from StaticAnalysis.replays.Player import Player, PlayerStatus
 from StaticAnalysis.replays.Replay import Replay, Team
 from StaticAnalysis.replays.Rune import Rune
 from StaticAnalysis.replays.TeamSelections import PickBans, TeamSelections
+from typing import Generic, TypeVar
 
+T = TypeVar("T")
 
-class PlayerContext:
-    def __init__(self, item, player: Player, team: TeamInfo) -> None:
+class PlayerContext(Generic[T]):
+    def __init__(self, item: T, player: Player, team: TeamInfo) -> None:
         self.item = item
         self.player = player
         self.team = team
@@ -77,6 +79,21 @@ class PlayerContainer:
     def heroes(self) -> Generator[PlayerContext]:
         for p in self.players:
             yield PlayerContext(p.hero, p, self.team)
+
+    def positioning(self,
+        min_time: int, max_time: int,
+        side: Team | None = None, limit: int | None = None) -> Generator[PlayerContext[PlayerStatus]]:
+        if side is not None:
+            p_filtered = filter(lambda x: x.team == side, self.players)
+        else:
+            p_filtered = self.players
+
+        if limit is not None:
+            p_filtered = islice(p_filtered, limit)
+
+        for p in p_filtered:
+            for pos in p.get_position_range(min_time, max_time):
+                yield PlayerContext(pos, p, self.team)
 
 
 class TeamPlayerContainer:
