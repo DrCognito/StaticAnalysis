@@ -157,13 +157,13 @@ class Replay(Base):
             p.steamID:p.team for p in self.players
         }
 
-    def first_pick(self):
+    def first_pick(self) -> Team:
         if self.teams[0].firstPick:
             return self.teams[0].team
         else:
             return self.teams[1].team
 
-    def is_first_pick(self, team: 'TeamInfo'):
+    def is_first_pick(self, team: 'TeamInfo') -> bool:
         """Helper function to test if team has first pick."""
         first_pick_side = self.first_pick()
         team_side = self.get_side(team)
