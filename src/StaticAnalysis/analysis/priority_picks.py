@@ -1,14 +1,17 @@
 import matplotlib.pyplot as plt
-from herotools.HeroTools import (HeroIconPrefix, HeroIDType, convertName,
-                                 heroShortName)
+from herotools.HeroTools import HeroIconPrefix, HeroIDType, convertName, heroShortName
+from matplotlib.ticker import MaxNLocator
 from pandas import DataFrame
 
-from StaticAnalysis.analysis.visualisation import make_image_annotation_flex, x_label_icon
+from StaticAnalysis import LOG
+from StaticAnalysis.analysis.visualisation import (
+    make_image_annotation_flex,
+    x_label_icon,
+)
 from StaticAnalysis.lib.team_info import TeamInfo
 from StaticAnalysis.replays.Replay import Replay, Team
+from StaticAnalysis.replays.replay_container import ReplayContainer
 from StaticAnalysis.replays.TeamSelections import PickBans
-from StaticAnalysis import LOG
-from matplotlib.ticker import MaxNLocator
 
 BAD_REPLAY_SENTINEL = object()
 
@@ -71,6 +74,38 @@ def priority_pick_df(r_query, team, first_pick=False, second_pick=False):
     for r in r_query:
         # Skip if its first pick and were not collecting first!
         if r.is_first_pick(team) and not first_pick:
+            continue
+        # Skip if its second pick and were not collecting second!
+        elif not r.is_first_pick(team) and not second_pick:
+            continue
+        df = replay_prio_pick(r, team)
+        if df is BAD_REPLAY_SENTINEL:
+            continue
+        dfs.append(df)
+    if dfs:
+        for df in dfs[1:]:
+            dfs[0] = dfs[0].add(df)
+
+    titles = ["P1", "P2", "P3", "P4"]
+    if dfs:
+        for t in titles:
+            dfs[0][f"{t} Percent"] = dfs[0][f"{t} Picked"]/dfs[0][f"{t} Available"]*100
+
+        def conv_2(x): return convertName(x, HeroIDType.NPC_NAME, HeroIDType.ICON_FILENAME)
+        dfs[0]['icon'] = dfs[0].index
+        dfs[0]['icon'] = dfs[0]['icon'].apply(conv_2)
+
+        return dfs[0]
+
+    return NO_PICKS_SENTINEL
+
+
+def priority_pick_df_container(replays: ReplayContainer, team, first_pick=False, second_pick=False):
+    dfs = []
+    r: Replay
+    for r in replays.replays:
+        # Skip if its first pick and were not collecting first!
+        if r.is_first_pick(team) and not first_pick:  # noqa: SIM114
             continue
         # Skip if its second pick and were not collecting second!
         elif not r.is_first_pick(team) and not second_pick:
