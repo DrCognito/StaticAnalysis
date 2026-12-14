@@ -1,4 +1,3 @@
-from StaticAnalysis.replays.replay_container import ReplayContainer
 from herotools.important_times import MAIN_TIME
 from sqlalchemy import or_
 
@@ -10,6 +9,7 @@ from StaticAnalysis.analysis.priority_picks import (
 from StaticAnalysis.lib.team_info import TeamInfo
 from StaticAnalysis.replays.player_container import TeamPlayerContainer
 from StaticAnalysis.replays.Replay import Replay
+from StaticAnalysis.replays.replay_container import ReplayContainer
 
 
 def get_team(name):
