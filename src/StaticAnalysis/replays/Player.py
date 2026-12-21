@@ -199,7 +199,7 @@ class PlayerStatus(Base):
             select(Player.team)
             .where(Player.replayID == self.replayID)
             .where(Player.steamID == self.steamID)
-            .scalar_subquery()
+            .as_scalar()
             .label("team")
         )
 
