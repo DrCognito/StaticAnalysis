@@ -1,37 +1,23 @@
-from math import ceil
-from typing import List
 
-import matplotlib.image as mpimg
-import matplotlib.patheffects as PathEffects
-from adjustText import adjust_text
+from herotools.lib.common import SMOKE_DURATION
+from herotools.location import get_modal_position
+from herotools.util import convert_to_32_bit
 from matplotlib.axes import Axes
-from matplotlib.offsetbox import AnnotationBbox, OffsetImage
-from matplotlib.table import Table
-from matplotlib.text import Text
 from matplotlib.colors import to_rgba
-from pandas import DataFrame, read_sql, concat
-from PIL.Image import Image, LANCZOS
+from matplotlib.offsetbox import AnnotationBbox, OffsetImage
+from numpy import isnan
+from pandas import DataFrame, concat, read_sql
 from PIL.Image import open as Image_open
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.query import Query
 
 import StaticAnalysis
 from StaticAnalysis import LOG
-from StaticAnalysis.analysis.draft_vis import (add_draft_axes,
-                                               process_team_portrait)
-from StaticAnalysis.analysis.visualisation import make_image_annotation2
-from StaticAnalysis.lib.Common import get_player_map, seconds_to_nice, EXTENT
-from StaticAnalysis.lib.team_info import TeamInfo
-from StaticAnalysis.replays.Replay import Replay, Team
-from StaticAnalysis.replays.Ward import Ward
-from StaticAnalysis.replays.Smoke import Smoke
-from herotools.lib.common import SMOKE_DURATION
-from herotools.location import get_modal_position
-from typing import List, Tuple
-from numpy import nan, isnan
-from StaticAnalysis.replays.Player import Player
 from StaticAnalysis.lib.Common import get_player_name, seconds_to_nice
-from herotools.util import convert_to_32_bit
+from StaticAnalysis.lib.team_info import TeamInfo
+from StaticAnalysis.replays.Player import Player
+from StaticAnalysis.replays.Replay import Replay, Team
+from StaticAnalysis.replays.Smoke import Smoke
 
 
 def get_smoked_player_table_replay(
@@ -72,7 +58,7 @@ def get_smoked_player_table_replay(
 
 
 def get_smoked_player_table(
-    replays: List[Replay], team: TeamInfo,
+    replays: list[Replay], team: TeamInfo,
     side:Team, session: Session, team_session: Session,
     min_time: int, max_time: int,
     ) -> DataFrame:
@@ -90,7 +76,7 @@ def get_smoked_player_table(
         output = concat(dfs)
         output = output.sort_values(by=['Start time'])
         output['Start time'] = output.loc[:, 'Start time'].map(seconds_to_nice)
-    
+
         return output.reset_index(drop=True)
     else:
         return DataFrame()
@@ -158,7 +144,7 @@ def plot_circle_scatter(data: DataFrame, ax_in: Axes):
         )
 
 
-def smoke_start_locale(data: List[DataFrame], range=5) -> str:
+def smoke_start_locale(data: list[DataFrame], range=5) -> str:
      # Get the game_time for the first smoke
     smoke_start = min(
          df.min() for x in data if not (df:=x['game_time'][x['is_smoked']]).empty
@@ -166,7 +152,7 @@ def smoke_start_locale(data: List[DataFrame], range=5) -> str:
     # Filtered data frame for locale determiner
     filtered_data = [
         df[
-            df['is_smoked'] & df['is_alive'] & 
+            df['is_smoked'] & df['is_alive'] &
             df['game_time'].between(smoke_start, smoke_start+range)
         ]
         for df in data
@@ -175,7 +161,7 @@ def smoke_start_locale(data: List[DataFrame], range=5) -> str:
     return get_modal_position(filtered_data)
 
 
-def smoke_start_location(data: List[DataFrame], range=5) -> Tuple[float, float]:
+def smoke_start_location(data: list[DataFrame], range=5) -> tuple[float, float]:
      # Get the game_time for the first smoke
     xCoords = []
     yCoords = []
@@ -185,14 +171,14 @@ def smoke_start_location(data: List[DataFrame], range=5) -> Tuple[float, float]:
             continue
         xCoords.append(cut['xCoordinate'].iloc[0])
         yCoords.append(cut['yCoordinate'].iloc[0])
-    
+
     meanX = sum(xCoords)/len(xCoords)
     meanY = sum(yCoords)/len(yCoords)
 
     return (meanX, meanY)
 
 
-def smoke_end_locale_first(data: List[DataFrame], prebreak=3, postbreak=3):
+def smoke_end_locale_first(data: list[DataFrame], prebreak=3, postbreak=3):
     first_smoke_end = min(
         df.max() + 1
         for x in data
@@ -201,17 +187,17 @@ def smoke_end_locale_first(data: List[DataFrame], prebreak=3, postbreak=3):
 
     filtered_data = [
         df[
-            df['is_smoked'] & df['is_alive'] & 
+            df['is_smoked'] & df['is_alive'] &
             df['game_time'].between(first_smoke_end - prebreak,
                                     first_smoke_end + postbreak)
         ]
         for df in data
     ]
-    
+
     return get_modal_position(filtered_data)
 
 
-def smoke_end_locale_individual(data:List[DataFrame], prebreak=3, postbreak=3):
+def smoke_end_locale_individual(data:list[DataFrame], prebreak=3, postbreak=3):
     filtered_data = []
     for p_df in data:
         # Data range
@@ -222,19 +208,19 @@ def smoke_end_locale_individual(data:List[DataFrame], prebreak=3, postbreak=3):
         break_time = cut.max() + 1
         filtered_data.append(
             p_df[
-                p_df['is_smoked'] & p_df['is_alive'] & 
+                p_df['is_smoked'] & p_df['is_alive'] &
                 p_df['game_time'].between(break_time - prebreak,
                                           break_time + postbreak)
             ]
         )
-        
+
     return get_modal_position(filtered_data)
 
 
 SMOKE_OUT_OF_RANGE = object()
 def get_first_smoke_start_end(
-    data: List[DataFrame], min_time:int=None
-    ) -> Tuple[int, int, int]:
+    data: list[DataFrame], min_time:int=None
+    ) -> tuple[int, int, int]:
     """
     Returns the first smoke event found by checking player smoke status in data.
     If there is no smoke then SMOKE_OUT_OF_RANGE is returned for all three.
@@ -275,25 +261,25 @@ def get_first_smoke_start_end(
     ]
     # Find first break
     first_break = min(break_times)
-    
+
     # Find last break
     last_break = max(break_times)
 
     max_time = max(
         [df['game_time'].max() for df in data]
         )
-    
+
     if first_break > max_time:
         first_break = SMOKE_OUT_OF_RANGE
 
     if last_break > max_time:
         last_break = SMOKE_OUT_OF_RANGE
-        
+
     return first_smoke, first_break, last_break
 
 
 def get_smoke_table_replays(
-    replays: List[Replay], team: TeamInfo,
+    replays: list[Replay], team: TeamInfo,
     side:Team, session: Session, team_session: Session,
     min_time: int, max_time: int,
     ) -> DataFrame:
@@ -306,12 +292,12 @@ def get_smoke_table_replays(
             min_time, max_time
         )
         dfs.append(r_df)
-    
+
     if dfs:
         output = concat(dfs)
         output = output.sort_values(by=['Start time'])
         output['Start time'] = output.loc[:, 'Start time'].map(seconds_to_nice)
-    
+
         return output.reset_index(drop=True)
     else:
         return DataFrame()
@@ -335,9 +321,9 @@ def get_smoke_table_replay(
     return df.loc[df.loc[:, 'Start time'].between(min_time, max_time)]
 
 
-def get_smoke_time_info(data: List[DataFrame], end_location_provider=smoke_end_locale_first) -> DataFrame:
+def get_smoke_time_info(data: list[DataFrame], end_location_provider=smoke_end_locale_first) -> DataFrame:
     game_time = -9000
-    
+
     out_dict = {
         "Start time": [],
         "First break": [],
@@ -378,7 +364,7 @@ def get_smoke_time_info(data: List[DataFrame], end_location_provider=smoke_end_l
 
 
 def get_smoked_players_between(
-    data: List[DataFrame], names: List[str],
+    data: list[DataFrame], names: list[str],
     min_time: int, max_time: int) -> str:
     output = []
     for df, name in zip(data, names):
@@ -392,9 +378,9 @@ def get_smoked_players_between(
     return ', '.join(output)
 
 
-def get_smoke_time_players(data: List[DataFrame], names: List[str]) -> DataFrame:
+def get_smoke_time_players(data: list[DataFrame], names: list[str]) -> DataFrame:
     game_time = -9000
-    
+
     out_dict = {
         "Start time": [],
         "Players": [],

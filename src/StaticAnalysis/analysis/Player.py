@@ -122,14 +122,14 @@ def player_heroes2(team_players:TeamPlayerContainer, require_team: bool = False)
             "count": 1}
             for p in team_players.players
         ]
-    
+
     output = DataFrame(heroes)
     output = output.pivot_table(
         index="hero", columns="name", values="count",
         aggfunc="sum", fill_value=0)
     # Sort by player_map name order
     output = output[player_map.values()]
-    
+
     return output
 
 def player_heroes_independent(team: TeamInfo, min_time: datetime, max_time, session: Session) -> DataFrame:
@@ -158,7 +158,7 @@ def player_heroes_independent(team: TeamInfo, min_time: datetime, max_time, sess
     )
     comp_df = concat(comp_df, axis=1).fillna(0)
     comp_df.columns = comp_df.columns.droplevel(1)
-    
+
     return comp_df
 
 
@@ -406,7 +406,7 @@ def get_player_dataframe_rquery(
         .join(r_query.subquery())
         .filter(Player.steamID == steam_id)
         )
-    
+
     return read_sql(pquery.statement, session.bind)
 
 
@@ -462,7 +462,7 @@ def _update_post_process(df: DataFrame):
     '''
     df['count'] = 1
     df = df.sort_values(['endGameTime'], ascending=True)
-    
+
     return df
 
 
@@ -480,7 +480,7 @@ def get_hero_winrate(
 
     if r_query is not None:
         p_query = p_query.join(r_query.subquery())
-    
+
     if min_time is not None and max_time is not None:
         p_query = p_query.filter(Player.endGameTime.between(
             min_time, max_time
@@ -495,7 +495,7 @@ def get_hero_winrate(
         return None
     pwins_query = p_query.filter(Player.win == True)
     wins = pwins_query.count()
-    
+
     return wins/tot_games
 
 
@@ -513,7 +513,7 @@ def get_hero_picks(
 
     if r_query is not None:
         p_query = p_query.join(r_query.subquery())
-    
+
     if min_time is not None and max_time is not None:
         p_query = p_query.filter(Player.endGameTime.between(
             min_time, max_time
@@ -524,5 +524,5 @@ def get_hero_picks(
         p_query = p_query.filter(Player.endGameTime <= max_time)
 
     tot_games = p_query.count()
-    
+
     return tot_games
