@@ -4,9 +4,10 @@ Container for replays for a data section.
 from collections.abc import Generator
 from datetime import datetime
 from itertools import chain
-from typing import Generic, TypeVar
+from typing import DefaultDict, Generic, TypeVar
 
 from propubs.model.team_info import TeamPlayer
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Query
 from sqlalchemy.orm.session import Session
 
@@ -16,6 +17,7 @@ from StaticAnalysis.replays.Player import PlayerStatus
 from StaticAnalysis.replays.Replay import Replay, Team
 from StaticAnalysis.replays.Rune import Rune
 from StaticAnalysis.replays.TeamSelections import PickBans
+from collections import defaultdict
 
 T = TypeVar("T")
 
@@ -67,7 +69,7 @@ class ReplayContainer:
             new_replay = True
 
     def replay_playerstatus(
-        self, min_time: int, max_time: int | None, player: TeamPlayer,
+        self, min_time: int, max_time: int | None, player: TeamPlayer | list[TeamPlayer],
         session: Session,
         limit: int | None = None, side: Team | None = None,
         ) -> Generator[PlayerStatus]:
@@ -85,7 +87,12 @@ class ReplayContainer:
             subquery = subquery.subquery()
 
         # Setup the PlayerStatus requirements
-        p_filter = (PlayerStatus.steamID == player.player_id)
+        try:
+            steamIDs = { p.player_id for p in player }
+            p_filter = PlayerStatus.steamID.in_(steamIDs)
+        except TypeError:
+            p_filter = (PlayerStatus.steamID == player.player_id)
+
         if max_time is None:
             t_filter = (PlayerStatus.game_time >= min_time)
         else:
@@ -93,6 +100,106 @@ class ReplayContainer:
 
         p_query = session.query(PlayerStatus).filter(p_filter).filter(t_filter).join(subquery)
         yield from p_query
+
+    def replay_playerstatus2(
+        self, min_time: int, max_time: int | None, player: list[TeamPlayer],
+        session: Session,
+        limit: int | None = None, side: Team | None = None,
+        ) -> Generator[PlayerStatus]:
+        if side is None:
+            replays = self.replays
+        elif side == Team.DIRE:
+            replays = self.dire
+        elif side == Team.RADIANT:
+            replays = self.radiant
+        else:
+            raise ValueError("Invalid side specificed")
+
+        # Get the relevant replayIDs for each player
+        player_rids = {p.player_id:set() for p in player}
+        for r in replays[:limit]:
+            if side is not None:
+                r_side = side
+            else:
+                r_side = r.get_side(self.team)
+            valid_players = {p.steamID for p in  r.players if p.team == r_side}
+            for p in player:
+                if p.player_id in valid_players:
+                    player_rids[p.player_id].add(r.replayID)
+        # Convert this to replayIDs:playerIDs to compress the number of or_ queries
+        replay_pids = defaultdict(list)
+        for p,r in player_rids.items():
+            replay_pids[tuple(r)].append(p)
+        # Build the player filter
+        if len(replay_pids) == 1:
+            p_filter = and_(
+                PlayerStatus.replayID.in_(next(iter(replay_pids.keys()))),
+                PlayerStatus.steamID.in_(next(iter(replay_pids.values())))
+            )
+        else:
+            p_filter = or_(
+                and_(PlayerStatus.replayID.in_(r), PlayerStatus.steamID.in_(p))
+                for r,p in replay_pids.items()
+            )
+
+        # Time filter
+        if max_time is None:
+            t_filter = (PlayerStatus.game_time >= min_time)
+        else:
+            t_filter = (PlayerStatus.game_time.between(min_time, max_time))
+
+        p_query = session.query(PlayerStatus).filter(p_filter).filter(t_filter)
+        yield from p_query
+
+    def replay_playerstatus3(
+        self, min_time: int, max_time: int | None, player: TeamPlayer | list[TeamPlayer],
+        session: Session,
+        limit: int | None = None, side: Team | None = None,
+        ) -> Generator[PlayerStatus]:
+
+        # Setup the subquery
+        if side is not None:
+            subquery = self.r_query.filter(
+                Replay.get_side_filter(self.team, side)
+            )
+        else:
+            subquery = self.r_query
+        if limit is not None:
+            subquery = subquery.limit(limit).subquery()
+        else:
+            subquery = subquery.subquery()
+
+        # Setup the PlayerStatus requirements
+        try:
+            steamIDs = { p.player_id for p in player }
+            p_filter = PlayerStatus.steamID.in_(steamIDs)
+        except TypeError:
+            p_filter = (PlayerStatus.steamID == player.player_id)
+
+        if max_time is None:
+            t_filter = (PlayerStatus.game_time >= min_time)
+        else:
+            t_filter = (PlayerStatus.game_time.between(min_time, max_time))
+
+        dire_query = select(PlayerStatus).where(
+            PlayerStatus.replayID.in_([r.replayID for r in self.dire]),
+            p_filter,
+            t_filter,
+            PlayerStatus.team == Team.DIRE,
+        )
+        radiant_query = select(PlayerStatus).where(
+            PlayerStatus.replayID.in_([r.replayID for r in self.radiant]),
+            p_filter,
+            t_filter,
+            PlayerStatus.team == Team.RADIANT
+        )
+        if side is None:
+            yield from session.scalars(dire_query)
+            yield from session.scalars(radiant_query)
+        elif side == Team.RADIANT:
+            yield from session.scalars(radiant_query)
+        elif side == Team.DIRE:
+            yield from session.scalars(dire_query)
 
     def team_selections(self, limit: int | None = None) -> Generator[PickBans]:
         for r in self.replays[:limit]:
@@ -151,3 +258,10 @@ class ReplayContainer:
             r_col = self.replays
 
         return [r.replayID for r in r_col]
+
+    def team_side_replay(self, replay_id: int) -> Team | None:
+        for r in self.replays:
+            if r.replayID == replay_id:
+                return r.get_side(self.team)
+
+        return None
