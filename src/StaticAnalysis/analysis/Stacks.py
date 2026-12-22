@@ -1,4 +1,6 @@
 from datetime import datetime
+from itertools import chain
+from StaticAnalysis.replays.replay_container import ReplayContainer
 from sqlalchemy.orm import Session, Query
 from StaticAnalysis import session, CONFIG
 from StaticAnalysis.lib.team_info import TeamInfo, TeamPlayer
@@ -210,6 +212,33 @@ def build_stack_dict(
         out_dict[l].append(get_team_average_stacks(team, r_query, session, t0, t1))
 
     return out_dict
+
+
+def stack_table(
+    team_replays: ReplayContainer,
+    times: tuple[tuple[int, int], ...], labels: tuple[str, ...]) -> DataFrame:
+        min_time = min(chain.from_iterable(times))
+        max_time = max(chain.from_iterable(times))
+        player_ids = {p.player_id for p in team_replays.team.players}
+        player_names = {p.player_id:p.name for p in team_replays.team.players}
+
+        stacks = [
+            {"name":player_names[s.item.steamID],
+            "game_time":s.item.game_time, "side":s.item.team}
+            for s in team_replays.player_stacks()
+            if (s.on_team and min_time <= s.item.game_time <= max_time
+                and s.item.steamID in player_ids)
+        ]
+        output = DataFrame(stacks)
+        if output.empty:
+            return output
+        # Do the time binning
+        groups = IntervalIndex.from_tuples(times)
+        output["t_bin"] = cut(output["game_time"], groups)
+        output["t_bin"] = output["t_bin"].cat.rename_categories(labels)
+        output = output.groupby(["side", "name", "t_bin"]).sum()
+
+        return output
 
 
 def get_stacks_before(session: Session, before: int, replayID: int, steamID: int) -> int:
