@@ -64,7 +64,7 @@ def get_player_average_stacks(
             ).order_by(PlayerStack.game_time.desc()).first()
             if s_query is not None:
                 prior_stacks = s_query.stacks
-        
+
         s_query = session.query(PlayerStack).filter(
                 PlayerStack.game_time <= max_time, PlayerStack.steamID == steam_id,
                 PlayerStack.replayID == rid
@@ -101,7 +101,7 @@ def get_roster_average_stacks(
                 ).order_by(PlayerStack.game_time.desc()).first()
                 if s_query is not None:
                     prior_stacks += s_query.stacks
-        
+
             s_query = session.query(PlayerStack).filter(
                     PlayerStack.game_time <= max_time, PlayerStack.steamID == steam_id,
                     PlayerStack.replayID == rid
@@ -145,7 +145,7 @@ def get_team_average_stacks(
                 ).order_by(PlayerStack.game_time.desc()).first()
                 if s_query is not None:
                     prior_stacks += s_query.stacks
-        
+
             s_query = session.query(PlayerStack).filter(
                     PlayerStack.game_time <= max_time, PlayerStack.steamID == steam_id,
                     PlayerStack.replayID == rid
@@ -169,7 +169,7 @@ def dump_stackies(
         steam_id = convert_to_64_bit(player)
     elif type(player) is TeamPlayer:
         steam_id = player.player_id
-        
+
     for r in r_query:
         rid = r.replayID
         # Find how many to deduct first
@@ -181,7 +181,7 @@ def dump_stackies(
             ).order_by(PlayerStack.game_time.desc()).first()
             if s_query is not None:
                 prior_stacks = s_query.stacks
-        
+
         s_query = session.query(PlayerStack).filter(
                 PlayerStack.game_time <= max_time, PlayerStack.steamID == steam_id,
                 PlayerStack.replayID == rid
@@ -192,7 +192,7 @@ def dump_stackies(
             print(f"{rid}, {s_query.stacks - prior_stacks}")
         else:
             print(f"{rid}, 0")
-        
+
     return
 
 
@@ -201,7 +201,7 @@ def build_stack_dict(
     times: tuple[tuple[int, int]], labels: tuple[str]
     ) -> dict:
     assert(len(times) == len(labels))
-    
+
     out_dict = {}
     for (t0, t1), l in zip(times, labels):
         proc = lambda x: get_player_average_stacks(
@@ -221,11 +221,11 @@ def get_stacks_before(session: Session, before: int, replayID: int, steamID: int
             PlayerStack.replayID == replayID)
         .order_by(PlayerStack.game_time.desc())
         )
-    
+
     res = session.execute(qry).scalar()
     if res is None:
         res = 0
-    
+
     return res
 
 
@@ -258,11 +258,11 @@ def proc_global_stack_df(
             output[tn].append(
                 float(max_stacks - prior_stacks)/total_replays
             )
-    
+
     # Append the total for the team contribution as well. Not as complicated as with actual teams!
     for t in output:
         output[t].append(sum(output[t]))
-    
+
     return output
 
 
@@ -292,7 +292,7 @@ def build_stack_dict_global(
     stack_df['pos'] = stack_df.apply(lambda x: pos_dict.get((x.replayID, x.steamID)), axis=1)
     # Remove nulls
     stack_df = stack_df[~stack_df['pos'].isnull()]
-    
+
     # Process into output dictionaries
     tot_replays = stack_df['replayID'].nunique()
     # Both doubles replays as two sides a replay!
@@ -307,7 +307,7 @@ def build_stack_dict_global(
             stack_df.loc[stack_df['team'] == Team.DIRE],
             tot_replays, times, labels)
         )
-    
+
     return both, radiant, dire, tot_replays
 
 STACK_TIMES = ((-600, 9*60), (9*60, 15*60), (15*60, 200*60))
@@ -323,7 +323,7 @@ def do_stacks_global(r_query: Query, dataset: str, global_path: Path) -> dict:
     both, radiant, dire, tot_replays = build_stack_dict_global(r_query, session, times, labels)
     names = ["P1", "P2", "P3", "P4", "P5", "Total"]
     global_json = {}
-    
+
     # Radiant
     fig, axe = plt.subplots(figsize=(7, 3.5), layout='constrained')
     axe = plot_stacks(
@@ -334,7 +334,7 @@ def do_stacks_global(r_query: Query, dataset: str, global_path: Path) -> dict:
     fig.savefig(destination)
     fig.clf()
     global_json['table_radiant_stacks'] = stack_html_table(radiant, names)
-    
+
     # Dire
     fig, axe = plt.subplots(figsize=(7, 3.5), layout='constrained')
     axe = plot_stacks(
@@ -345,7 +345,7 @@ def do_stacks_global(r_query: Query, dataset: str, global_path: Path) -> dict:
     fig.savefig(destination)
     fig.clf()
     global_json['table_dire_stacks'] = stack_html_table(dire, names)
-    
+
     return global_json
 
 
@@ -356,7 +356,7 @@ def do_stacks_team(team: TeamInfo, r_query, metadata: dict):
     team_path.mkdir(parents=True, exist_ok=True)
     (team_path / 'dire').mkdir(parents=True, exist_ok=True)
     (team_path / 'radiant').mkdir(parents=True, exist_ok=True)
-    
+
     times = STACK_TIMES
     labels = STACK_LABELS
 
@@ -374,7 +374,7 @@ def do_stacks_team(team: TeamInfo, r_query, metadata: dict):
     metadata['plot_radiant_stacks'] = str(destination.relative_to(plot_base))
     fig.savefig(destination)
     fig.clf()
-    
+
     # Dire
     fig, axe = plt.subplots(figsize=(7, 3.5), layout='constrained')
     axe = plot_stacks(
@@ -384,7 +384,7 @@ def do_stacks_team(team: TeamInfo, r_query, metadata: dict):
     metadata['plot_dire_stacks'] = str(destination.relative_to(plot_base))
     fig.savefig(destination)
     fig.clf()
-    
+
     # Both
     fig, axes = plt.subplots(2, 1, figsize=(7, 7), layout='constrained', sharey=True)
     axe = plot_stacks(
@@ -405,7 +405,7 @@ def do_stacks_team(team: TeamInfo, r_query, metadata: dict):
         axes[1].legend(loc='upper left', ncols=3)
     fig.savefig(destination)
     metadata['plot_summary_stacks'] = str(destination.relative_to(plot_base))
-    
+
     # Table outputs option context handles precision
     with option_context('display.precision', 2):
         if r_replays.count() != 0:
@@ -416,7 +416,7 @@ def do_stacks_team(team: TeamInfo, r_query, metadata: dict):
             dire_df = DataFrame(d_dict)
             dire_df.index = names
             metadata['table_dire_stacks'] = dire_df.to_html()
-    
+
     return metadata
 
 def plot_stacks(
@@ -449,7 +449,7 @@ def plot_stacks(
     axe.set_ylim(ymin, 1.05*ymax)
     if add_legend:
         axe.legend(loc='upper left', ncols=3)
-    
+
     return axe
 
 
@@ -477,5 +477,3 @@ def plot_stack_data(
     axe.set_title('Radiant')
 
     return axe
-
-

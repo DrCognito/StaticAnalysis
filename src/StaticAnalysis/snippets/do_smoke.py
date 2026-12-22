@@ -1,3 +1,4 @@
+
 from herotools.important_times import MAIN_TIME
 from pandas import DataFrame, Series
 from sqlalchemy import or_
@@ -13,7 +14,6 @@ from StaticAnalysis.replays.player_container import TeamPlayerContainer
 from StaticAnalysis.replays.Replay import Replay
 from StaticAnalysis.replays.replay_container import ReplayContainer
 from StaticAnalysis.vis.smoke import player_smoke_range
-from itertools import chain
 
 #from math import abs
 
