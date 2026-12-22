@@ -1,10 +1,11 @@
 '''
 Container for replays for a data section.
 '''
+from collections import defaultdict
 from collections.abc import Generator
 from datetime import datetime
 from itertools import chain
-from typing import DefaultDict, Generic, TypeVar
+from typing import Generic, TypeVar
 
 from propubs.model.team_info import TeamPlayer
 from sqlalchemy import and_, or_, select
@@ -16,12 +17,12 @@ from StaticAnalysis.lib.team_info import TeamInfo
 from StaticAnalysis.replays.Player import PlayerStatus
 from StaticAnalysis.replays.Replay import Replay, Team
 from StaticAnalysis.replays.Rune import Rune
+from StaticAnalysis.replays.Stacks import PlayerStack
 from StaticAnalysis.replays.TeamSelections import PickBans
-from collections import defaultdict
 
 T = TypeVar("T")
 
-class SelectionContext(Generic[T]):
+class ReplayContext(Generic[T]):
     def __init__(self, item: T, on_team: bool, new_replay: bool) -> None:
         self.item = item
         self.on_team = on_team
@@ -50,7 +51,7 @@ class ReplayContainer:
             else:
                 LOG.warning(f"{r.replayID} missing main team {team.name}/{team.team_id}")
 
-    def hero_selections(self, limit: int | None = None, side: Team | None = None) -> Generator[SelectionContext[PickBans]]:
+    def hero_selections(self, limit: int | None = None, side: Team | None = None) -> Generator[ReplayContext[PickBans]]:
         if side == Team.DIRE:
             replays = self.dire
         elif side == Team.RADIANT:
@@ -63,10 +64,30 @@ class ReplayContainer:
             r_side = r.get_side(self.team) if side is None else side
 
             for sel in chain(r.teams[0].draft, r.teams[1].draft):
-                yield SelectionContext(sel, r_side == sel.team, new_replay)
+                yield ReplayContext(sel, r_side == sel.team, new_replay)
                 new_replay = False
             # Reset new_replay for the next one
             new_replay = True
+
+
+    def player_stacks(
+        self, limit: int | None = None, side: Team | None = None
+        ) -> Generator[ReplayContext[PlayerStack]]:
+            if side == Team.DIRE:
+                replays = self.dire
+            elif side == Team.RADIANT:
+                replays = self.radiant
+            else:
+                replays = self.replays
+
+            for r in replays[:limit]:
+                new_replay = True
+                r_side = r.get_side(self.team) if side is None else side
+                for s in r.player_stacks:
+                    if s.team != r_side:
+                         continue
+                    yield ReplayContext(s, True, new_replay)
+                    new_replay = False
 
     def replay_playerstatus(
         self, min_time: int, max_time: int | None, player: TeamPlayer | list[TeamPlayer],
