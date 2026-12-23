@@ -1,31 +1,32 @@
-from datetime import datetime
+from collections.abc import Iterable
 from itertools import chain
-from StaticAnalysis.replays.replay_container import ReplayContainer
-from sqlalchemy.orm import Session, Query
-from StaticAnalysis import session, CONFIG
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+from herotools.lib.position import Position
+from herotools.util import convert_to_64_bit
+from matplotlib.axes import Axes
+from pandas import DataFrame, IntervalIndex, cut, option_context, read_sql
+from sqlalchemy import select
+from sqlalchemy.orm import Query, Session
+
+from StaticAnalysis import CONFIG, session
+from StaticAnalysis.analysis.Replay import get_side_replays
 from StaticAnalysis.lib.team_info import TeamInfo, TeamPlayer
 from StaticAnalysis.replays.Player import Player
-from StaticAnalysis.replays.Stacks import PlayerStack
-from StaticAnalysis.replays.Replay import Replay, Team
-from herotools.util import convert_to_64_bit
-from StaticAnalysis.analysis.Replay import get_side_replays
-import matplotlib.pyplot as plt
-from pathlib import Path
-from pandas import option_context, DataFrame, IntervalIndex
-import numpy as np
-from matplotlib.axes import Axes
-from sqlalchemy import select
-from pandas import read_sql, read_sql_query, cut
-from typing import Iterable
 from StaticAnalysis.replays.Position import RolePosition
-from herotools.lib.position import Position
+from StaticAnalysis.replays.Replay import Replay, Team
+from StaticAnalysis.replays.replay_container import ReplayContainer
+from StaticAnalysis.replays.Stacks import PlayerStack
 
 PLOT_BASE_PATH = CONFIG['output']['PLOT_OUTPUT']
 
 
 def get_player_average_stacks(
     player: TeamPlayer | int, r_query: Query, session: Session = session,
-    min_time: int = None, max_time: int = None, enforce_team: TeamInfo = None) -> float:
+    min_time: int | None = None, max_time: int | None = None,
+    enforce_team: TeamInfo = None) -> float:
     if type(player) is int:
         steam_id = convert_to_64_bit(player)
     elif type(player) is TeamPlayer:
@@ -85,7 +86,7 @@ def get_player_average_stacks(
 
 def get_roster_average_stacks(
     team: TeamInfo, r_query: Query, session: Session = session,
-    min_time: int = None, max_time: int = None) -> float:
+    min_time: int | None = None, max_time: int | None = None) -> float:
 
     stacks = []
     player_ids = [p.player_id for p in team.players]
@@ -122,7 +123,7 @@ def get_roster_average_stacks(
 
 def get_team_average_stacks(
     team: TeamInfo, r_query: Query, session: Session = session,
-    min_time: int = None, max_time: int = None) -> float:
+    min_time: int | None = None, max_time: int | None = None) -> float:
 
     stacks = []
     r: Replay
@@ -166,7 +167,7 @@ def get_team_average_stacks(
 
 def dump_stackies(
     player: TeamPlayer | int, r_query: Query, session: Session = session,
-    min_time: int = None, max_time: int = None):
+    min_time: int | None = None, max_time: int | None = None):
     if type(player) is int:
         steam_id = convert_to_64_bit(player)
     elif type(player) is TeamPlayer:
@@ -195,7 +196,6 @@ def dump_stackies(
         else:
             print(f"{rid}, 0")
 
-    return
 
 
 def build_stack_dict(
@@ -206,7 +206,7 @@ def build_stack_dict(
 
     out_dict = {}
     for (t0, t1), l in zip(times, labels):
-        proc = lambda x: get_player_average_stacks(
+        proc = lambda x, t0=t0, t1=t1: get_player_average_stacks(
             x, r_query, session, t0, t1, enforce_team=team)
         out_dict[l] = [proc(p) for p in team.players]
         out_dict[l].append(get_team_average_stacks(team, r_query, session, t0, t1))
@@ -349,7 +349,7 @@ def do_stacks_global(r_query: Query, dataset: str, global_path: Path) -> dict:
     output_path.mkdir(parents=True, exist_ok=True)
     times = STACK_TIMES
     labels = STACK_LABELS
-    both, radiant, dire, tot_replays = build_stack_dict_global(r_query, session, times, labels)
+    _, radiant, dire, tot_replays = build_stack_dict_global(r_query, session, times, labels)
     names = ["P1", "P2", "P3", "P4", "P5", "Total"]
     global_json = {}
 
@@ -452,13 +452,11 @@ def plot_stacks(
     axe: Axes, result_dict: dict[str,list[int]], names:list[str], title:str, total_games: int,
     width: float = 0.25, add_legend: bool=True) -> Axes:
     if total_games != 0:
-        multiplier = 0
         x = np.arange(6) # 5 Players and a Total
-        for label, stacks in result_dict.items():
+        for multiplier, (label, stacks) in enumerate(result_dict.items()):
                 offset = width * multiplier
                 rects = axe.bar(x + offset, stacks, width, label=label)
                 axe.bar_label(rects, fmt='%.1f')
-                multiplier += 1
 
         axe.set_xticks(x + width, names)
         axe.set_ylabel('Average Stacks')
@@ -493,13 +491,13 @@ def stack_html_table(result_dict: dict[str,list[int]], names=Iterable[str]):
 def plot_stack_data(
     dict_in: dict, axe: Axes, names: list[str],
     width: float = 0.25, add_legend=True) -> Axes:
-    multiplier = 0
+
     x = np.arange(6) # 5 Players and a Total
-    for label, stacks in dict_in.items():
+    for multiplier, (label, stacks) in enumerate(dict_in.items()):
             offset = width * multiplier
             rects = axe.bar(x + offset, stacks, width, label=label)
             axe.bar_label(rects, fmt='%.1f')
-            multiplier += 1
+
 
     axe.set_xticks(x + width, names)
     axe.set_ylabel('Average Stacks')
