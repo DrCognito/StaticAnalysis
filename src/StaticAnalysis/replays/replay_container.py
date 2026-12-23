@@ -4,9 +4,10 @@ Container for replays for a data section.
 from collections import defaultdict
 from collections.abc import Generator
 from datetime import datetime
-from itertools import chain
+from itertools import chain, repeat
 from typing import Generic, TypeVar
 
+from propubs.libs.util import convert_to_64_bit
 from propubs.model.team_info import TeamPlayer
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Query
@@ -19,6 +20,8 @@ from StaticAnalysis.replays.Replay import Replay, Team
 from StaticAnalysis.replays.Rune import Rune
 from StaticAnalysis.replays.Stacks import PlayerStack
 from StaticAnalysis.replays.TeamSelections import PickBans
+from functools import singledispatchmethod, cache
+import numpy as np
 
 T = TypeVar("T")
 
@@ -41,6 +44,7 @@ class ReplayContainer:
         self.replays: list[Replay] = []
         self.dire: list[Replay] = []
         self.radiant: list[Replay] = []
+        self._match_count_cache: dict[int,int] = {}
         for r in self.r_query:
             self.replays.append(r)
             side = r.get_side(team)
@@ -286,3 +290,31 @@ class ReplayContainer:
                 return r.get_side(self.team)
 
         return None
+
+    @singledispatchmethod
+    def player_match_count(self, steam_id: int | np.int64 | np.int32, side: Team | None = None) -> int:
+        # Make sure we have the right sort of ID
+        steam_id = convert_to_64_bit(steam_id)
+        # Setup the itterator for the right team(s) and team match indicator.
+        if side is None:
+            _itt = chain(zip(self.dire, repeat(Team.DIRE)), zip(self.radiant, repeat(Team.RADIANT)))
+        elif side == Team.DIRE:
+            _itt = zip(self.dire, repeat(Team.DIRE))
+        elif side == Team.RADIANT:
+            _itt = zip(self.radiant, repeat(Team.RADIANT))
+        if self._match_count_cache.get((steam_id, side)) is None:
+            count = 0
+            for r, s in _itt:
+                for p in r.players:
+                    if p.team != s:
+                        continue
+                    if p.steamID == steam_id:
+                        count += 1
+                        break
+            self._match_count_cache[(steam_id, side)] = count
+
+        return self._match_count_cache[(steam_id, side)]
+
+    @player_match_count.register
+    def _(self, steam_id: TeamPlayer, side: Team | None = None) -> int:
+        return self.player_match_count(steam_id.player_id, side)
