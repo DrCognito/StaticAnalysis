@@ -7,7 +7,7 @@ import numpy as np
 from herotools.lib.position import Position
 from herotools.util import convert_to_64_bit
 from matplotlib.axes import Axes
-from pandas import DataFrame, IntervalIndex, cut, option_context, read_sql
+from pandas import DataFrame, IntervalIndex, Series, cut, option_context, read_sql
 from sqlalchemy import select
 from sqlalchemy.orm import Query, Session
 
@@ -224,7 +224,8 @@ def stack_table(
 
         stacks = [
             {"name":player_names[s.item.steamID],
-            "game_time":s.item.game_time, "side":s.item.team}
+            "game_time":s.item.game_time, "side":s.item.team,
+            "steamID": s.item.steamID}
             for s in team_replays.player_stacks()
             if (s.on_team and min_time <= s.item.game_time <= max_time
                 and s.item.steamID in player_ids)
@@ -236,7 +237,17 @@ def stack_table(
         groups = IntervalIndex.from_tuples(times)
         output["t_bin"] = cut(output["game_time"], groups)
         output["t_bin"] = output["t_bin"].cat.rename_categories(labels)
-        output = output.groupby(["side", "name", "t_bin"]).sum()
+
+        def _agg_func(df: DataFrame) -> DataFrame:
+            s = {}
+            side = df["side"].iloc[0]
+            games = team_replays.player_match_count(int(df["steamID"].iloc[0]), side)
+            s["count"] = df["game_time"].count()
+            s["games"] = games
+            s["Average"] = df["game_time"].count() / games
+
+            return Series(s)
+        output = output.groupby(["side", "name", "t_bin"], observed=True).apply(_agg_func)
 
         return output
 
